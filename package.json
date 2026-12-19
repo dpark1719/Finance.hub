@@ -10,10 +10,13 @@
     "build": "next build",
     "start": "next start -p 3001",
     "lint": "next lint",
+    "test": "vitest run",
     "generate:lifestyle": "node scripts/generate-lifestyle-cities.mjs",
     "generate:col-extremes": "node scripts/generate-lifestyle-col-extremes.mjs",
     "generate:sp500": "node scripts/generate-sp500-lookup.mjs",
     "generate:kospi": "node scripts/generate-kospi-lookup.mjs",
+    "generate:car-fuel-economy": "node scripts/generate-car-fuel-economy.mjs",
+    "generate:savings": "node scripts/generate-savings.mjs",
     "supabase:login": "npx supabase login",
     "supabase:link": "npx supabase link",
     "supabase:db:push": "npx supabase db push"
@@ -36,6 +39,7 @@
     "eslint-config-next": "^15.1.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.16",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.10"
   }
 }

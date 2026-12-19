@@ -2,7 +2,7 @@
 
 import type { HeatmapRangeKey } from "@/lib/yahoo-chart-presets";
 import { HEATMAP_RANGE_OPTIONS } from "@/lib/yahoo-chart-presets";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ResponsiveContainer,
   Tooltip,
@@ -26,6 +26,38 @@ type Leaf = {
 type Branch = { name: string; children: (Branch | Leaf)[] };
 
 const MAX_TREEMAP_LEAF_SIZE = 6e14;
+const TOP_MOVERS_PER_SIDE = 5;
+
+function flattenLeaves(nodes: (Branch | Leaf)[]): Leaf[] {
+  const out: Leaf[] = [];
+  for (const n of nodes) {
+    if ("isLeaf" in n && n.isLeaf) {
+      out.push(n);
+    } else {
+      out.push(...flattenLeaves((n as Branch).children));
+    }
+  }
+  return out;
+}
+
+/** Top N gainers and top N decliners for the selected period, keyed by ticker so the
+ * treemap can ring them regardless of tile size (which is driven by cap × |move|, not rank). */
+function computeTopMovers(
+  tree: Branch[],
+  perSide: number,
+): Map<string, { rank: number; direction: "up" | "down" }> {
+  const leaves = flattenLeaves(tree).filter(
+    (l) => l.changePct != null && Number.isFinite(l.changePct),
+  );
+  const gainers = [...leaves].sort((a, b) => (b.changePct ?? 0) - (a.changePct ?? 0)).slice(0, perSide);
+  const decliners = [...leaves].sort((a, b) => (a.changePct ?? 0) - (b.changePct ?? 0)).slice(0, perSide);
+  const map = new Map<string, { rank: number; direction: "up" | "down" }>();
+  gainers.forEach((l, i) => map.set(l.searchSymbol, { rank: i + 1, direction: "up" }));
+  decliners.forEach((l, i) => {
+    if (!map.has(l.searchSymbol)) map.set(l.searchSymbol, { rank: i + 1, direction: "down" });
+  });
+  return map;
+}
 
 /** Clamp bad Yahoo caps before Recharts squarify (KOSPI `.KS` can mis-report marketCap). */
 function sanitizeHeatmapTree(nodes: Branch[]): Branch[] {
@@ -139,6 +171,8 @@ type TreemapCellProps = {
   searchSymbol?: string;
   isLeaf?: boolean;
   onLeafClick?: (symbol: string) => void;
+  topRank?: number;
+  topDirection?: "up" | "down";
 };
 
 function HeatmapCell({
@@ -152,6 +186,8 @@ function HeatmapCell({
   searchSymbol,
   isLeaf: isLeafFlag,
   onLeafClick,
+  topRank,
+  topDirection,
 }: TreemapCellProps) {
   if (width < 2 || height < 2) return null;
   const isLeaf = isLeafFlag === true || !children?.length;
@@ -194,6 +230,7 @@ function HeatmapCell({
   const fs2 = Math.min(9, width / 5);
   const sym = searchSymbol;
   const leafLabel = (String(name ?? "").trim() || sym || "—").trim();
+  const ringColor = topDirection === "up" ? "#facc15" : topDirection === "down" ? "#22d3ee" : null;
 
   return (
     <g
@@ -218,6 +255,52 @@ function HeatmapCell({
         stroke="#09090b"
         strokeWidth={0.5}
       />
+      {ringColor && (
+        <>
+          {/* Black halo first so the color reads against both red and green fills. */}
+          <rect
+            x={x + 1}
+            y={y + 1}
+            width={Math.max(width - 2, 0)}
+            height={Math.max(height - 2, 0)}
+            fill="none"
+            stroke="#000000"
+            strokeWidth={4}
+          />
+          <rect
+            x={x + 1}
+            y={y + 1}
+            width={Math.max(width - 2, 0)}
+            height={Math.max(height - 2, 0)}
+            fill="none"
+            stroke={ringColor}
+            strokeWidth={2}
+          />
+        </>
+      )}
+      {ringColor && width > 18 && height > 16 && (
+        <>
+          <rect
+            x={x + 3}
+            y={y + 3}
+            width={Math.min(20, width - 6)}
+            height={12}
+            rx={2}
+            fill="#000000"
+            fillOpacity={0.85}
+          />
+          <text
+            x={x + 5}
+            y={y + 12}
+            fill={ringColor}
+            fontSize={Math.min(10, width / 4)}
+            fontWeight={800}
+            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+          >
+            #{topRank}
+          </text>
+        </>
+      )}
       {showTxt && (
         <>
           <text
@@ -322,19 +405,24 @@ export function IndexHeatmap({
     return () => window.clearInterval(id);
   }, [load, heatmapRange]);
 
+  const topMovers = useMemo(() => computeTopMovers(tree, TOP_MOVERS_PER_SIDE), [tree]);
+
   const treemapCellContent = useCallback(
     (props: unknown) => {
       const p = props as TreemapCellProps;
+      const info = p.searchSymbol ? topMovers.get(p.searchSymbol) : undefined;
       return (
         <HeatmapCell
           {...p}
+          topRank={info?.rank}
+          topDirection={info?.direction}
           onLeafClick={(sym) => {
             onSelectSymbol(sym);
           }}
         />
       );
     },
-    [onSelectSymbol],
+    [onSelectSymbol, topMovers],
   );
 
   return (
@@ -423,7 +511,10 @@ export function IndexHeatmap({
 
       <p className="mt-3 text-center text-[11px] text-slate-600 dark:text-zinc-600">
         Red = down · green = up · gray = missing data · larger tiles = larger |return| vs market cap
-        for this period. Yahoo Finance (quotes + spark for multi-day ranges).
+        for this period.{" "}
+        <span className="text-yellow-500 dark:text-yellow-400">Gold ring</span> = top {TOP_MOVERS_PER_SIDE} gainers,{" "}
+        <span className="text-cyan-600 dark:text-cyan-400">cyan ring</span> = top {TOP_MOVERS_PER_SIDE} decliners
+        this period. Yahoo Finance (quotes + spark for multi-day ranges).
       </p>
     </section>
   );

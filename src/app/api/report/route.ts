@@ -1,9 +1,18 @@
+import { unstable_cache } from "next/cache";
 import { buildStockReport } from "@/lib/report-builder";
 import { getFinnhubApiKey } from "@/lib/server-env";
 import { resolveStockQuery } from "@/lib/symbol-resolve";
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
+
+/** Keyed purely by resolved symbol (not the raw query text) so "AAPL", "aapl", and
+ * "apple" all hit one cache entry — matches sp500-heatmap/top-upside's TTL pattern. */
+const getCachedReport = unstable_cache(
+  async (symbol: string) => buildStockReport(symbol, null),
+  ["stock-report-v1"],
+  { revalidate: 60 },
+);
 
 export async function GET(req: NextRequest) {
   const envKey = getFinnhubApiKey();
@@ -26,9 +35,9 @@ export async function GET(req: NextRequest) {
       symbol = resolved.symbol;
       resolutionNote = resolved.resolutionNote;
     }
-    const report = await buildStockReport(symbol, resolutionNote);
+    const report = await getCachedReport(symbol);
     try {
-      return NextResponse.json(report);
+      return NextResponse.json({ ...report, resolutionNote });
     } catch (ser) {
       console.error("[api/report] JSON response error", ser);
       return NextResponse.json(

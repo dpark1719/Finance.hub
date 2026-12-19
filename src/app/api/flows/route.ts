@@ -11,7 +11,10 @@ type Asset = {
   change1m: number;
   changeYtd: number;
   marketCap: string;
-  flowDirection: "inflow" | "outflow" | "neutral";
+  // Derived from price momentum (1-month change), not actual fund-flow data — no free
+  // real fund-flow data source was identified during review, so this is honestly named
+  // for what it is rather than implying inflow/outflow tracking we don't have.
+  momentumDirection: "inflow" | "outflow" | "neutral";
 };
 
 const ASSET_DEFS: { id: string; name: string; symbol: string; category: string }[] = [
@@ -117,7 +120,9 @@ async function fetchYahooQuotes(symbols: string[]): Promise<Map<string, Record<s
     const batch = symbols.slice(i, i + batchSize);
     const promises = batch.map(async (sym) => {
       try {
-        const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=3mo&interval=1d`;
+        // range must cover back to Jan 1 for changeYtd below — 3mo silently truncated
+        // it to a 3-month change for most of the year.
+        const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=1y&interval=1d`;
         const res = await fetch(url, {
           headers: { "User-Agent": "Mozilla/5.0 (compatible)" },
           cache: "no-store",
@@ -184,9 +189,9 @@ export async function GET() {
       const change1m = q?.change1m ?? 0;
       const changeYtd = q?.changeYtd ?? 0;
       const marketCap = formatMarketCap(q?.marketCap, def.id);
-      const flowDirection = change1m > 0 ? "inflow" : change1m < 0 ? "outflow" : "neutral";
+      const momentumDirection = change1m > 0 ? "inflow" : change1m < 0 ? "outflow" : "neutral";
 
-      return { ...def, price, change1d, change1w, change1m, changeYtd, marketCap, flowDirection };
+      return { ...def, price, change1d, change1w, change1m, changeYtd, marketCap, momentumDirection };
     });
 
     cache.ts = now;

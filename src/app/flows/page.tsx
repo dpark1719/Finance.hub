@@ -3,7 +3,7 @@
 import { FlowsCompareChart } from "@/components/FlowsCompareChart";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-type FlowDirection = "inflow" | "outflow" | "neutral";
+type MomentumDirection = "inflow" | "outflow" | "neutral";
 
 type FlowAsset = {
   id: string;
@@ -16,7 +16,7 @@ type FlowAsset = {
   change1m: number;
   changeYtd: number;
   marketCap: string;
-  flowDirection: FlowDirection;
+  momentumDirection: MomentumDirection;
 };
 
 const CATEGORIES = [
@@ -83,8 +83,8 @@ function pctClass(v: number): string {
   return "bg-slate-500/10 text-slate-700 ring-slate-500/15 dark:bg-zinc-400/10 dark:text-zinc-300 dark:ring-zinc-500/15";
 }
 
-function flowDirectionFor(a: FlowAsset): FlowDirection {
-  if (a.flowDirection) return a.flowDirection;
+function momentumDirectionFor(a: FlowAsset): MomentumDirection {
+  if (a.momentumDirection) return a.momentumDirection;
   if (a.change1m > 0) return "inflow";
   if (a.change1m < 0) return "outflow";
   return "neutral";
@@ -136,13 +136,13 @@ export default function FlowsPage() {
 
   const inflowAssets = useMemo(() => {
     return filtered
-      .filter((a) => flowDirectionFor(a) === "inflow")
+      .filter((a) => momentumDirectionFor(a) === "inflow")
       .sort(sortByAbsChange1m);
   }, [filtered]);
 
   const outflowAssets = useMemo(() => {
     return filtered
-      .filter((a) => flowDirectionFor(a) === "outflow")
+      .filter((a) => momentumDirectionFor(a) === "outflow")
       .sort(sortByAbsChange1m);
   }, [filtered]);
 

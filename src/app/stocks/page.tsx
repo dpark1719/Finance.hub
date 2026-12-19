@@ -2,6 +2,9 @@
 
 import type { LetterGrade, StockReport } from "@/types/report";
 import { WatchlistsPanel } from "@/components/WatchlistsPanel";
+import { FearGreedWidget } from "@/components/FearGreedWidget";
+import { GradeHistoryPanel } from "@/components/GradeHistoryPanel";
+import { CompanyAboutCard } from "@/components/CompanyAboutCard";
 import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
 import {
   KOSPI_200_INDEX_CONFIG,
@@ -159,12 +162,14 @@ export default function Home() {
               className="mt-2 text-3xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-4xl"
               style={{ fontFamily: "var(--font-dm-sans), system-ui" }}
             >
-              Ten metrics, one page
+              A full report card, one page
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-              P/E, consensus upside, PEG, leverage, free cash flow, ROE, RSI, beta,
-              CNN Fear &amp; Greed, and dividend payout — graded for quick context.
-              Type a ticker (<span className="font-mono">AAPL</span>,{" "}
+              Sector-relative grading, a composite Value/Quality/Growth/Safety score, and
+              nearly 20 metrics — P/E, PEG, leverage, cash flow, returns on capital,
+              momentum, and more — graded for quick context. Fear &amp; Greed lives on the
+              dashboard below (it&apos;s market-wide, not stock-specific). Type a ticker (
+              <span className="font-mono">AAPL</span>,{" "}
               <span className="font-mono">brk.b</span>) or an{" "}
               <span className="text-slate-700 dark:text-zinc-300">S&amp;P 500</span> or{" "}
               <span className="text-slate-700 dark:text-zinc-300">KOSPI</span> names
@@ -205,7 +210,8 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="mt-8 min-w-0 lg:mt-0">
+          <div className="mt-8 min-w-0 space-y-4 lg:mt-0">
+            <FearGreedWidget />
             <IndexTopUpsidePanel
               key={indexTab}
               apiPath={indexConfig.upside.apiPath}
@@ -276,12 +282,69 @@ export default function Home() {
                 </div>
               </div>
 
+              <CompanyAboutCard
+                description={report.description}
+                industry={report.industry}
+                website={report.website}
+                fullTimeEmployees={report.fullTimeEmployees}
+                recentNews={report.recentNews}
+              />
+
+              {report.composite && (
+                <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)] p-5 sm:p-6">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">
+                        Composite score
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
+                        Equal-weighted Value / Quality / Growth / Safety — a starting point, not a recommendation.
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-lg border px-4 py-2 font-mono text-2xl font-semibold ${gradeStyles[report.composite.grade]}`}
+                    >
+                      {report.composite.grade}
+                      <span className="ml-2 text-sm font-normal opacity-70">{report.composite.score}</span>
+                    </span>
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {(Object.entries(report.composite.pillars) as [string, { label: string; score: number | null; metricCount: number }][]).map(
+                      ([key, p]) => (
+                        <div
+                          key={key}
+                          className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50/80 dark:bg-zinc-950/40 px-3 py-2"
+                        >
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
+                            {p.label}
+                          </p>
+                          <p className="mt-0.5 font-mono text-lg text-slate-800 dark:text-zinc-100">
+                            {p.score == null ? "—" : Math.round(p.score)}
+                          </p>
+                        </div>
+                      ),
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <GradeHistoryPanel symbol={report.symbol} signedIn={showWatchlistColumn} />
+
               <StockPriceChart symbol={report.symbol} />
+
+              {report.dataSource && report.dataSource.yahooFields > 0 && (
+                <p
+                  className="inline-flex w-fit items-center gap-1.5 rounded-full border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-1 text-xs text-slate-600 dark:text-zinc-400"
+                  title="Some fields came from Yahoo Finance because Finnhub's free tier blocked or rate-limited that field (403/429)."
+                >
+                  {report.dataSource.totalFields - report.dataSource.yahooFields}/{report.dataSource.totalFields} fields from primary source (Finnhub)
+                </p>
+              )}
 
               {report.warnings.length > 0 && (
                 <ul className="list-outside space-y-1.5 rounded-lg border border-amber-500/25 bg-amber-500/5 py-3 pl-6 pr-4 text-sm text-amber-100/90 sm:list-inside sm:space-y-0 sm:px-4 sm:pl-4">
                   {report.warnings.map((w) => (
-                    <li key={w}>{w}</li>
+                    <li key={w.code + w.message}>{w.message}</li>
                   ))}
                 </ul>
               )}

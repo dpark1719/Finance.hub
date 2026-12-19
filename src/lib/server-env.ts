@@ -11,3 +11,11 @@ export function getFinnhubApiKey(): string | undefined {
   const t = raw.trim().replace(/^["']|["']$/g, "").trim();
   return t || undefined;
 }
+
+/** Same bracket-access pattern as {@link getFinnhubApiKey} — see its doc comment. */
+export function getMarketCheckApiKey(): string | undefined {
+  const raw = process.env["MARKETCHECK_API_KEY"];
+  if (raw == null) return undefined;
+  const t = raw.trim().replace(/^["']|["']$/g, "").trim();
+  return t || undefined;
+}

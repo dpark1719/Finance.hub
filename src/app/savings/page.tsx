@@ -60,6 +60,7 @@ const HEADER: { key: SortKey; label: string; className?: string }[] = [
 
 export default function SavingsPage() {
   const [rows, setRows] = useState<Account[]>([]);
+  const [asOf, setAsOf] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>("apy");
   const [sortDir, setSortDir] = useState<1 | -1>(-1);
   const [err, setErr] = useState<string | null>(null);
@@ -129,9 +130,33 @@ export default function SavingsPage() {
           setErr("Could not load savings data");
           return;
         }
-        if (!cancelled) setRows(Array.isArray(data) ? data : []);
+        if (!cancelled) {
+          setRows(Array.isArray(data) ? data : []);
+          setAsOf(res.headers.get("X-Data-As-Of"));
+        }
       } catch {
         if (!cancelled) setErr("Network error");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const [fedRate, setFedRate] = useState<{ value: number; live: boolean } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/rates");
+        const data = await res.json().catch(() => null);
+        if (cancelled || !data) return;
+        const us = Array.isArray(data.countries) ? data.countries.find((c: { id: string }) => c.id === "us") : null;
+        if (us?.policyRate?.current != null) {
+          setFedRate({ value: us.policyRate.current, live: Boolean(data.live) });
+        }
+      } catch {
+        /* leave fedRate null — banner just omits it */
       }
     })();
     return () => {
@@ -177,6 +202,12 @@ export default function SavingsPage() {
           insurance — curated static sample for UI demo; confirm rates and terms
           with each institution before opening an account.
         </p>
+        {asOf && (
+          <p className="mt-2 text-xs text-slate-500 dark:text-zinc-500">
+            Rates as of {asOf} — no free live APY feed exists for this data; the list is
+            hand-updated periodically, not fetched in real time.
+          </p>
+        )}
         {user && configured && (
           <p className="mt-2 text-xs text-slate-500 dark:text-zinc-500">
             Star accounts while signed in to save them to your profile (syncs automatically).
@@ -184,14 +215,19 @@ export default function SavingsPage() {
         )}
       </header>
 
-      <div
-        className="mb-6 rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-sm text-slate-800 dark:text-zinc-200"
-        role="status"
-      >
-        <span className="font-medium text-blue-200">Context: </span>
-        Current Fed rate:{" "}
-        <span className="tabular-nums font-semibold text-slate-900 dark:text-white">4.50%</span>
-      </div>
+      {fedRate && (
+        <div
+          className="mb-6 rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-sm text-slate-800 dark:text-zinc-200"
+          role="status"
+        >
+          <span className="font-medium text-blue-200">Context: </span>
+          Current Fed rate:{" "}
+          <span className="tabular-nums font-semibold text-slate-900 dark:text-white">
+            {fedRate.value.toFixed(2)}%
+          </span>
+          {!fedRate.live && <span className="ml-1 text-xs text-slate-500 dark:text-zinc-500">(fallback, not live)</span>}
+        </div>
+      )}
 
       {err && (
         <p className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">

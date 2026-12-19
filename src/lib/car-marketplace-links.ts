@@ -16,20 +16,19 @@ export type MarketplaceLink = {
 export type MarketplaceSearchOpts = {
   make: string;
   model: string;
-  year: number;
+  /** Year band this card covers — set both equal for a single-year row */
+  yearMin: number;
+  yearMax: number;
   zip: string;
   /** Tier / budget ceiling (upper bound for price filter) */
   maxPrice: number;
-  /** Finder “max mileage” cap when this row has no odometer */
-  finderMaxMileageCap: number;
-  /** Estimated odometer for this used row — drives mileage min/max on the marketplace */
-  listingMileage: number | null;
   rowIsUsed: boolean;
   fuel: FuelType;
   /** First type on the model — used for body-style filters */
   primaryBodyType: CarType;
-  /** Listing / estimated price for this row — tight min/max price search */
-  estimatedListPrice: number;
+  /** Estimated price range for this card — drives min/max price search */
+  estimatedPriceMin: number;
+  estimatedPriceMax: number;
 };
 
 function hashToUint(s: string): number {
@@ -41,15 +40,15 @@ function hashToUint(s: string): number {
   return h >>> 0;
 }
 
-/** Stable per vehicle+year: which dealer site gets the deep link for this row. */
-export function pickMarketplaceForListing(carId: string, year: number): MarketplaceId {
+/** Stable per vehicle+year-band: which dealer site gets the deep link for this row. */
+export function pickMarketplaceForListing(carId: string, yearMin: number): MarketplaceId {
   const order: MarketplaceId[] = ["autotrader", "carscom", "cargurus"];
-  return order[hashToUint(`${carId}:${year}`) % 3];
+  return order[hashToUint(`${carId}:${yearMin}`) % 3];
 }
 
-/** Stable per vehicle+year: one peer marketplace link per row. */
-export function pickPeerMarketplace(carId: string, year: number): "craigslist" | "facebook" {
-  return hashToUint(`peer:${carId}:${year}`) % 2 === 0 ? "craigslist" : "facebook";
+/** Stable per vehicle+year-band: one peer marketplace link per row. */
+export function pickPeerMarketplace(carId: string, yearMin: number): "craigslist" | "facebook" {
+  return hashToUint(`peer:${carId}:${yearMin}`) % 2 === 0 ? "craigslist" : "facebook";
 }
 
 export function slugPart(s: string): string {
@@ -116,44 +115,20 @@ function zip5(zip: string): string {
 }
 
 /**
- * Tight price band around this listing’s price (e.g. $7,591 → ~$7.0k–$8.2k search),
- * still capped by tier max.
+ * Price band for a card's search (already a range for grouped year-bands; widened
+ * slightly and capped by tier max so the search isn't unrealistically narrow).
  */
 export function listingPriceSearchBand(
-  listPrice: number,
+  priceMin: number,
+  priceMax: number,
   tierMax: number,
 ): { min: number; max: number } {
-  const est = Math.max(500, listPrice);
   const cap = Math.max(5000, Math.round(tierMax / 500) * 500);
-  const spread = Math.max(350, Math.round(est * 0.08));
-  const min = Math.max(500, est - spread);
-  let max = Math.min(cap, est + spread);
+  const spread = Math.max(350, Math.round(priceMin * 0.08));
+  const min = Math.max(500, priceMin - spread);
+  let max = Math.min(cap, Math.max(priceMax, priceMin) + spread);
   if (max <= min) max = min + 400;
   return { min, max };
-}
-
-/** Odometer range encoded in marketplace URLs (or finder cap only). */
-export type MileageSearchBand =
-  | { tag: "range"; minMileage: number; maxMileage: number }
-  | { tag: "cap"; maxMileage: number };
-
-/**
- * Mileage search window around this row’s odometer (e.g. 72,000 → ~64.8k–79.2k mi).
- * Falls back to finder cap only when no mileage (e.g. new cars).
- */
-export function mileageSearchWindow(
-  listingMileage: number | null | undefined,
-  finderCap: number,
-): MileageSearchBand {
-  const cap = Math.max(1000, finderCap);
-  if (listingMileage != null && listingMileage > 0) {
-    const minMileage = Math.max(0, Math.floor(listingMileage * 0.9));
-    let maxMileage = Math.ceil(listingMileage * 1.1);
-    maxMileage = Math.max(maxMileage, minMileage + 2000);
-    maxMileage = Math.min(maxMileage, Math.max(listingMileage + 25000, cap));
-    return { tag: "range", minMileage, maxMileage };
-  }
-  return { tag: "cap", maxMileage: cap };
 }
 
 export function buildSingleMarketplaceSearchLink(
@@ -164,15 +139,14 @@ export function buildSingleMarketplaceSearchLink(
   const makeS = slugPart(opts.make);
   const modelS = slugPart(opts.model);
   const carsModel = carsComModelParam(opts.make, opts.model);
-  const year = opts.year;
+  const yearMin = opts.yearMin;
+  const yearMax = opts.yearMax;
   const used = opts.rowIsUsed;
   const { min: minP, max: maxPrice } = listingPriceSearchBand(
-    opts.estimatedListPrice,
+    opts.estimatedPriceMin,
+    opts.estimatedPriceMax,
     opts.maxPrice,
   );
-  const mileWin = used
-    ? mileageSearchWindow(opts.listingMileage, opts.finderMaxMileageCap)
-    : null;
 
   const labels: Record<MarketplaceId, string> = {
     autotrader: "Autotrader",
@@ -184,16 +158,10 @@ export function buildSingleMarketplaceSearchLink(
     const atParams = new URLSearchParams();
     atParams.set("searchRadius", "50");
     atParams.set("zip", zip);
-    atParams.set("startYear", String(year));
-    atParams.set("endYear", String(year));
+    atParams.set("startYear", String(yearMin));
+    atParams.set("endYear", String(yearMax));
     atParams.set("minPrice", String(minP));
     atParams.set("maxPrice", String(maxPrice));
-    if (used && mileWin) {
-      if (mileWin.tag === "range") {
-        atParams.set("minMileage", String(mileWin.minMileage));
-      }
-      atParams.set("maxMileage", String(mileWin.maxMileage));
-    }
     const fg = autotraderFuelGroup(opts.fuel);
     if (fg) atParams.set("fuelTypeGroup", fg);
     const bg = autotraderBodyGroup(opts.primaryBodyType);
@@ -214,18 +182,12 @@ export function buildSingleMarketplaceSearchLink(
     cc.append("body_style_slugs[]", carsComBodySlug(opts.primaryBodyType));
     const fs = carsComFuelSlug(opts.fuel);
     if (fs) cc.append("fuel_slugs[]", fs);
-    cc.set("year_min", String(year));
-    cc.set("year_max", String(year));
+    cc.set("year_min", String(yearMin));
+    cc.set("year_max", String(yearMax));
     cc.set("zip", zip);
     cc.set("maximum_distance", "50");
     cc.set("price_min", String(minP));
     cc.set("price_max", String(maxPrice));
-    if (used && mileWin) {
-      if (mileWin.tag === "range") {
-        cc.set("mileage_min", String(mileWin.minMileage));
-      }
-      cc.set("mileage_max", String(mileWin.maxMileage));
-    }
     return {
       id: "carscom",
       label: labels.carscom,
@@ -244,18 +206,12 @@ export function buildSingleMarketplaceSearchLink(
   cg.set("searchZip", zip);
   cg.set("distance", "500");
   cg.set("searchType", used ? "USED" : "NEW");
-  cg.set("minYear", String(year));
-  cg.set("maxYear", String(year));
+  cg.set("minYear", String(yearMin));
+  cg.set("maxYear", String(yearMax));
   cg.set("makeNames", opts.make);
   cg.set("modelNames", cgModel);
   cg.set("priceMin", String(minP));
   cg.set("priceMax", String(maxPrice));
-  if (used && mileWin) {
-    if (mileWin.tag === "range") {
-      cg.set("mileageMin", String(mileWin.minMileage));
-    }
-    cg.set("mileageMax", String(mileWin.maxMileage));
-  }
 
   return {
     id: "cargurus",
@@ -380,15 +336,15 @@ export const CRAIGSLIST_SITE_OPTIONS: { value: string; label: string }[] = [
 export type PeerSearchOpts = {
   make: string;
   model: string;
-  year: number;
+  yearMin: number;
+  yearMax: number;
   maxPrice: number;
   craigslistSubdomain: string;
   rowIsUsed: boolean;
   fuel: FuelType;
   primaryBodyType: CarType;
-  estimatedListPrice: number;
-  listingMileage: number | null;
-  finderMaxMileageCap: number;
+  estimatedPriceMin: number;
+  estimatedPriceMax: number;
 };
 
 const CAR_TYPE_LABEL: Partial<Record<CarType, string>> = {
@@ -406,11 +362,9 @@ function peerSearchQueryLine(opts: PeerSearchOpts): string {
   const bodyWord = CAR_TYPE_LABEL[opts.primaryBodyType] ?? "";
   const fuelWord =
     opts.fuel === "hybrid" ? "hybrid" : opts.fuel === "electric" ? "electric" : "";
-  const mileWord =
-    opts.rowIsUsed && opts.listingMileage != null && opts.listingMileage > 0
-      ? `${Math.round(opts.listingMileage / 1000)}k mi`
-      : "";
-  return [String(opts.year), opts.make, opts.model, fuelWord, bodyWord, mileWord]
+  const yearWord =
+    opts.yearMin === opts.yearMax ? String(opts.yearMin) : `${opts.yearMin}-${opts.yearMax}`;
+  return [yearWord, opts.make, opts.model, fuelWord, bodyWord]
     .filter(Boolean)
     .join(" ")
     .replace(/\s+/g, " ")
@@ -423,7 +377,8 @@ export function buildPeerMarketplaceSingleLink(
 ): PeerMarketplaceLink {
   const maxPrice = Math.max(5000, Math.round(opts.maxPrice / 500) * 500);
   const { min: minBand, max: maxBand } = listingPriceSearchBand(
-    opts.estimatedListPrice,
+    opts.estimatedPriceMin,
+    opts.estimatedPriceMax,
     opts.maxPrice,
   );
   const minPrice = Math.max(peerBaitFilterMinPrice(maxPrice), minBand);

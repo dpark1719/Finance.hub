@@ -1,12 +1,13 @@
-import { fetchCnnFearGreed } from "@/lib/fear-greed";
 import {
   extractFcf,
   fetchCashFlows,
   fetchCandlesDaily,
+  fetchCompanyNews,
   fetchIndicatorsRsi,
   fetchPriceTarget,
   fetchProfile,
   fetchQuote,
+  fetchRecommendationTrends,
   fetchStockMetrics,
   isFinnhubBlockedOrRateLimited,
   lastRsiFromIndicator,
@@ -15,7 +16,10 @@ import {
   type StockMetricBag,
 } from "@/lib/finnhub";
 import {
+  fetchMomentum12x1,
+  fetchYahooBalanceSheet,
   fetchYahooClosesForRsi,
+  fetchYahooCompanyDescription,
   fetchYahooFinnhubFallback,
   fetchYahooFundamentals,
   yahooSpacingBeforeChart,
@@ -23,19 +27,39 @@ import {
 } from "@/lib/yahoo";
 import {
   buildMetricBlock,
+  gradeAltmanZ,
   gradeBeta,
   gradeDe,
+  gradeEvEbitda,
   gradeFcf,
-  gradeFearGreed,
+  gradeFcfYield,
+  gradeInterestCoverage,
+  gradeMarginTrend,
+  gradeMomentum12x1,
+  gradeNetDebtToEbitda,
   gradePayout,
   gradePeg,
   gradePe,
+  gradePiotroski,
+  gradeRevenueCagr3y,
   gradeRoe,
+  gradeRoic,
   gradeRsi,
   gradeUpside,
 } from "@/lib/grades";
 import { rsiFromCloses } from "@/lib/rsi";
-import type { StockReport } from "@/types/report";
+import { computeCompositeScore } from "@/lib/composite-score";
+import { gradeBySector, type SectorDistributions } from "@/lib/sector-grading";
+import {
+  getCachedSectorDistributions,
+  peekSectorDistributions,
+} from "@/lib/sp500-sector-distributions-build";
+import { SP500_GICS } from "@/lib/sp500-lookup.generated";
+import type { ReportWarning, ReportWarningCode, StockReport } from "@/types/report";
+
+function warn(code: ReportWarningCode, message: string): ReportWarning {
+  return { code, message };
+}
 
 function rejectionReason(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -93,6 +117,28 @@ function lastPriceMissing(quote: { c?: number } | null): boolean {
   return c == null || !Number.isFinite(Number(c));
 }
 
+/**
+ * Building sector distributions means ~500 Yahoo calls (~15s cold) — far too slow to
+ * block a single stock's report on. Every sector-relative grade already falls back to
+ * absolute thresholds when distributions are absent, so we wait only briefly: if the
+ * cache is warm the report gets percentile grades, otherwise it ships with absolute
+ * grades while the build keeps running to warm the cache for subsequent requests.
+ */
+const SECTOR_DIST_WAIT_MS = 2_000;
+
+function sectorDistributionsIfWarm(): Promise<SectorDistributions | null> {
+  const warm = peekSectorDistributions();
+  if (warm) return Promise.resolve(warm);
+
+  const build = getCachedSectorDistributions();
+  // Prevents an unhandled rejection when we stop awaiting the build below.
+  build.catch(() => {});
+  return Promise.race([
+    build,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), SECTOR_DIST_WAIT_MS)),
+  ]);
+}
+
 function metricBagNeedsYahoo(
   metricRes: PromiseSettledResult<{ metric?: StockMetricBag } | null>,
   bag: StockMetricBag | undefined,
@@ -109,7 +155,7 @@ export async function buildStockReport(
   resolutionNote: string | null = null,
 ): Promise<StockReport> {
   const symbol = symbolRaw.trim().toUpperCase();
-  let warnings: string[] = [];
+  let warnings: ReportWarning[] = [];
   if (!symbol) {
     return {
       symbol: "",
@@ -119,46 +165,82 @@ export async function buildStockReport(
       lastPrice: null,
       asOf: new Date().toISOString(),
       metrics: [],
-      warnings: ["Enter a valid ticker symbol."],
+      warnings: [warn("no_data", "Enter a valid ticker symbol.")],
       resolutionNote: resolutionNote ?? null,
     };
   }
 
-  const [quoteRes, profileRes, targetRes, metricRes, cfRes, fgRes, rsiRes, candleRes] =
-    await Promise.allSettled([
-      fetchQuote(symbol),
-      fetchProfile(symbol),
-      fetchPriceTarget(symbol),
-      fetchStockMetrics(symbol),
-      fetchCashFlows(symbol),
-      fetchCnnFearGreed(),
-      fetchIndicatorsRsi(symbol),
-      fetchCandlesDaily(symbol),
-    ]);
+  const [
+    quoteRes,
+    profileRes,
+    targetRes,
+    metricRes,
+    cfRes,
+    recommendationRes,
+    rsiRes,
+    candleRes,
+    sectorDistRes,
+    balanceSheetRes,
+    momentumRes,
+    descriptionRes,
+    newsRes,
+  ] = await Promise.allSettled([
+    fetchQuote(symbol),
+    fetchProfile(symbol),
+    fetchPriceTarget(symbol),
+    fetchStockMetrics(symbol),
+    fetchCashFlows(symbol),
+    fetchRecommendationTrends(symbol),
+    fetchIndicatorsRsi(symbol),
+    fetchCandlesDaily(symbol),
+    sectorDistributionsIfWarm(),
+    fetchYahooBalanceSheet(symbol),
+    fetchMomentum12x1(symbol),
+    fetchYahooCompanyDescription(symbol),
+    fetchCompanyNews(symbol, 14),
+  ]);
+
+  // Supplementary, non-critical — no warnings pushed on failure, just empty/null.
+  const description = descriptionRes.status === "fulfilled" ? descriptionRes.value : null;
+  const recentNews =
+    newsRes.status === "fulfilled" && Array.isArray(newsRes.value)
+      ? newsRes.value
+          .filter((n) => n.headline && n.url && n.datetime)
+          .sort((a, b) => (b.datetime ?? 0) - (a.datetime ?? 0))
+          .slice(0, 6)
+          .map((n) => ({
+            headline: n.headline!.trim(),
+            url: n.url!,
+            source: n.source ?? null,
+            publishedAt: new Date((n.datetime ?? 0) * 1000).toISOString(),
+          }))
+      : [];
 
   let quote = quoteRes.status === "fulfilled" ? quoteRes.value : null;
   if (quoteRes.status === "rejected") {
-    warnings.push(`Quote request failed: ${rejectionReason(quoteRes.reason)}`);
+    warnings.push(warn("quote_failed", `Quote request failed: ${rejectionReason(quoteRes.reason)}`));
   }
   let profile = profileRes.status === "fulfilled" ? profileRes.value : null;
   if (profileRes.status === "rejected") {
-    warnings.push(`Profile request failed: ${rejectionReason(profileRes.reason)}`);
+    warnings.push(warn("profile_failed", `Profile request failed: ${rejectionReason(profileRes.reason)}`));
   }
   let stockMetric =
     metricRes.status === "fulfilled" ? metricRes.value : null;
   if (metricRes.status === "rejected") {
     warnings.push(
-      `Fundamental metrics request failed: ${rejectionReason(metricRes.reason)}`,
+      warn("metrics_failed", `Fundamental metrics request failed: ${rejectionReason(metricRes.reason)}`),
     );
   }
   const cf = cfRes.status === "fulfilled" ? cfRes.value : undefined;
   if (cfRes.status === "rejected" && !isFinnhubBlockedOrRateLimited(cfRes.reason)) {
-    warnings.push(`Cash flow statement failed: ${rejectionReason(cfRes.reason)}`);
+    warnings.push(warn("cashflow_failed", `Cash flow statement failed: ${rejectionReason(cfRes.reason)}`));
   }
 
   let priceTarget =
     targetRes.status === "fulfilled" ? targetRes.value : null;
-  let usedYahoo = false;
+  // Distinct fields sourced from Yahoo instead of Finnhub — powers the compact
+  // "N/M fields from primary source" badge (replaces the old blanket warning text).
+  const yahooSourcedFields = new Set<string>();
   let yahooFundamentalsPrefetched: YahooFundamentals | null = null;
 
   const fhQuoteBlocked =
@@ -172,11 +254,10 @@ export async function buildStockReport(
     try {
       const fb = await fetchYahooFinnhubFallback(symbol);
       yahooFundamentalsPrefetched = fb.fundamentals;
-      let appliedFromBlockedFallback = false;
       if (fhQuoteBlocked && fb.quote) {
         quote = fb.quote;
-        warnings = warnings.filter((w) => !w.startsWith("Quote request failed"));
-        appliedFromBlockedFallback = true;
+        warnings = warnings.filter((w) => w.code !== "quote_failed");
+        yahooSourcedFields.add("quote");
       }
       if (fhProfileBlocked && fb.profile?.name) {
         profile = {
@@ -187,21 +268,18 @@ export async function buildStockReport(
           country: fb.profile.country ?? profile?.country,
           shareOutstanding: profile?.shareOutstanding ?? fb.profile.shareOutstanding,
         };
-        warnings = warnings.filter((w) => !w.startsWith("Profile request failed"));
-        appliedFromBlockedFallback = true;
+        warnings = warnings.filter((w) => w.code !== "profile_failed");
+        yahooSourcedFields.add("profile");
       }
       if (fhMetricsBlocked && Object.keys(fb.metricBag).length > 0) {
         stockMetric = {
           metric: { ...(stockMetric?.metric ?? {}), ...fb.metricBag },
         };
-        warnings = warnings.filter((w) =>
-          !w.startsWith("Fundamental metrics request failed"),
-        );
-        appliedFromBlockedFallback = true;
+        warnings = warnings.filter((w) => w.code !== "metrics_failed");
+        yahooSourcedFields.add("metrics");
       }
-      if (appliedFromBlockedFallback) usedYahoo = true;
     } catch (e) {
-      warnings.push(`Yahoo fallback (Finnhub blocked/rate-limited): ${rejectionReason(e)}`);
+      warnings.push(warn("yahoo_fallback_error", `Yahoo fallback (Finnhub blocked/rate-limited): ${rejectionReason(e)}`));
     }
   }
 
@@ -217,8 +295,8 @@ export async function buildStockReport(
 
       if (lastPriceMissing(quote) && fb.quote?.c != null && Number.isFinite(fb.quote.c)) {
         quote = fb.quote;
-        warnings = warnings.filter((w) => !w.startsWith("Quote request failed"));
-        usedYahoo = true;
+        warnings = warnings.filter((w) => w.code !== "quote_failed");
+        yahooSourcedFields.add("quote");
       }
 
       if (fb.profile?.name?.trim()) {
@@ -231,8 +309,8 @@ export async function buildStockReport(
             country: fb.profile.country ?? profile?.country,
             shareOutstanding: profile?.shareOutstanding ?? fb.profile.shareOutstanding,
           };
-          warnings = warnings.filter((w) => !w.startsWith("Profile request failed"));
-          usedYahoo = true;
+          warnings = warnings.filter((w) => w.code !== "profile_failed");
+          yahooSourcedFields.add("profile");
         } else {
           const prev = profile!;
           profile = {
@@ -248,7 +326,7 @@ export async function buildStockReport(
             (prev.country == null && fb.profile.country != null) ||
             (prev.shareOutstanding == null && fb.profile.shareOutstanding != null)
           ) {
-            usedYahoo = true;
+            yahooSourcedFields.add("profile");
           }
         }
       }
@@ -259,7 +337,7 @@ export async function buildStockReport(
         (profile.shareOutstanding == null || !Number.isFinite(profile.shareOutstanding))
       ) {
         profile = { ...profile, shareOutstanding: fb.shareOutstandingMln };
-        usedYahoo = true;
+        yahooSourcedFields.add("profile");
       }
 
       if (Object.keys(fb.metricBag).length > 0) {
@@ -274,16 +352,14 @@ export async function buildStockReport(
         }
         if (touched) {
           stockMetric = { metric: m0 };
-          usedYahoo = true;
+          yahooSourcedFields.add("metrics");
         }
         if (metricRes.status === "rejected" && touched) {
-          warnings = warnings.filter((w) =>
-            !w.startsWith("Fundamental metrics request failed"),
-          );
+          warnings = warnings.filter((w) => w.code !== "metrics_failed");
         }
       }
     } catch (e) {
-      warnings.push(`Yahoo gap-fill: ${rejectionReason(e)}`);
+      warnings.push(warn("yahoo_gapfill_error", `Yahoo gap-fill: ${rejectionReason(e)}`));
     }
   }
 
@@ -292,7 +368,7 @@ export async function buildStockReport(
     (t.targetMean == null && t.targetMedian == null && t.targetHigh == null);
 
   if (targetRes.status === "rejected" && !isFinnhubBlockedOrRateLimited(targetRes.reason)) {
-    warnings.push(`Price target request failed: ${rejectionReason(targetRes.reason)}`);
+    warnings.push(warn("target_failed", `Price target request failed: ${rejectionReason(targetRes.reason)}`));
   }
 
   const bag = stockMetric?.metric;
@@ -335,10 +411,10 @@ export async function buildStockReport(
             targetLow: yt.targetLow ?? priceTarget?.targetLow,
           };
         }
-        usedYahoo = true;
+        yahooSourcedFields.add("target");
       } else if (needTargetYahoo) {
         warnings.push(
-          "Analyst price target unavailable (Finnhub blocked/rate-limited or empty; Yahoo had no target).",
+          warn("target_unavailable", "Analyst price target unavailable (Finnhub blocked/rate-limited or empty; Yahoo had no target)."),
         );
       }
 
@@ -346,30 +422,30 @@ export async function buildStockReport(
         fcfNum = yf.fcf.value;
         fcfPeriod = `${yf.fcf.periodLabel} (Yahoo)`;
         fcfIsPerShare = false;
-        usedYahoo = true;
+        yahooSourcedFields.add("fcf");
       } else if (needFcfYahoo && !yf.fcf) {
         if (cfRes.status === "rejected" && isFinnhubBlockedOrRateLimited(cfRes.reason)) {
           warnings.push(
-            "Free cash flow unavailable (Finnhub blocked/rate-limited; Yahoo cash flow line missing).",
+            warn("fcf_unavailable", "Free cash flow unavailable (Finnhub blocked/rate-limited; Yahoo cash flow line missing)."),
           );
         } else {
           warnings.push(
-            "Free cash flow not available from Finnhub or Yahoo for this symbol.",
+            warn("fcf_unavailable", "Free cash flow not available from Finnhub or Yahoo for this symbol."),
           );
         }
       }
     } catch (e) {
       if (needTargetYahoo) {
-        warnings.push(`Analyst price target (Yahoo): ${rejectionReason(e)}`);
+        warnings.push(warn("target_yahoo_error", `Analyst price target (Yahoo): ${rejectionReason(e)}`));
       }
       if (needFcfYahoo) {
-        warnings.push(`Free cash flow (Yahoo): ${rejectionReason(e)}`);
+        warnings.push(warn("fcf_yahoo_error", `Free cash flow (Yahoo): ${rejectionReason(e)}`));
       }
     }
   }
 
   if (fcfNum != null) {
-    warnings = warnings.filter((w) => !w.startsWith("Cash flow statement failed"));
+    warnings = warnings.filter((w) => w.code !== "cashflow_failed");
   }
 
   const lastPrice = lastPriceRaw;
@@ -412,7 +488,7 @@ export async function buildStockReport(
       const closes = await fetchYahooClosesForRsi(symbol);
       if (closes.length >= 15) {
         rsi = rsiFromCloses(closes, 14);
-        usedYahoo = true;
+        yahooSourcedFields.add("rsi");
       } else {
         const indFail =
           rsiRes.status === "rejected"
@@ -423,7 +499,7 @@ export async function buildStockReport(
             ? rejectionReason(candleRes.reason)
             : "no candles";
         warnings.push(
-          `RSI unavailable (${indFail}; ${cndFail}; Yahoo: too few daily bars).`,
+          warn("rsi_unavailable", `RSI unavailable (${indFail}; ${cndFail}; Yahoo: too few daily bars).`),
         );
       }
     } catch (e) {
@@ -435,38 +511,182 @@ export async function buildStockReport(
         candleRes.status === "rejected"
           ? rejectionReason(candleRes.reason)
           : "no candles";
-      warnings.push(`RSI unavailable (${indFail}; ${cndFail}; Yahoo: ${rejectionReason(e)}).`);
+      warnings.push(warn("rsi_unavailable", `RSI unavailable (${indFail}; ${cndFail}; Yahoo: ${rejectionReason(e)}).`));
     }
   }
 
-  if (usedYahoo) {
-    warnings.push(
-      "FYI: Some figures use Yahoo Finance where Finnhub’s free tier blocks or rate-limits those endpoints (403/429).",
-    );
-  }
+  // Compact "N/M fields from primary source" badge — replaces the old blanket
+  // "FYI: some figures use Yahoo" warning text with structured data the UI can render
+  // as a small badge instead of a wall of text.
+  const TRACKED_FIELDS = ["quote", "profile", "metrics", "target", "fcf", "rsi"];
+  const dataSource = {
+    totalFields: TRACKED_FIELDS.length,
+    yahooFields: yahooSourcedFields.size,
+  };
 
   const beta = num(bag ?? {}, ["beta"]) ?? null;
 
-  const fg =
-    fgRes.status === "fulfilled"
-      ? fgRes.value
-      : { score: null, label: null, source: "CNN Fear & Greed Index", error: "unavailable" };
-  if (fgRes.status === "rejected") {
-    warnings.push(`Fear & Greed fetch failed: ${rejectionReason(fgRes.reason)}`);
+  const momentum12x1 = momentumRes.status === "fulfilled" ? momentumRes.value : null;
+
+  // Analyst coverage count + target dispersion (REVIEW.md: "25% upside from 3 analysts
+  // is a materially weaker signal than from 40"). Free tier has no dedicated
+  // analyst-count field — /stock/recommendation's latest-period rating counts are used
+  // as a coverage proxy; dispersion comes from the high/low targets already fetched.
+  let analystCount: number | null = null;
+  if (recommendationRes.status === "fulfilled" && recommendationRes.value?.length) {
+    const latest = recommendationRes.value[0];
+    analystCount =
+      latest.strongBuy + latest.buy + latest.hold + latest.sell + latest.strongSell;
   }
+  const targetHigh = priceTarget?.targetHigh ?? null;
+  const targetLow = priceTarget?.targetLow ?? null;
+  const targetDispersionPct =
+    targetHigh != null && targetLow != null && targetMean != null && targetMean !== 0
+      ? ((targetHigh - targetLow) / targetMean) * 100
+      : null;
 
   const payoutPct = computePayoutPct(bag);
 
-  const gPe = gradePe(pe);
+  const sectorDistributions: SectorDistributions | null =
+    sectorDistRes.status === "fulfilled" ? sectorDistRes.value : null;
+  const gicsSector = SP500_GICS[symbol]?.sector ?? null;
+  const isFinancials = gicsSector === "Financials";
+
+  const gPeSector = gradeBySector(pe, "pe", gicsSector, sectorDistributions, () => gradePe(pe));
+  const gPegSector = gradeBySector(peg, "peg", gicsSector, sectorDistributions, () => gradePeg(peg));
+  const gRoeSector = gradeBySector(roe, "roe", gicsSector, sectorDistributions, () => gradeRoe(roe));
+
+  const gPe = gPeSector;
   const gUpside = gradeUpside(upsidePct);
-  const gPeg = gradePeg(peg);
-  const gDe = gradeDe(de);
-  const gFcf = gradeFcf(fcfTotal, profile?.currency ?? null);
-  const gRoe = gradeRoe(roe);
+  const gPeg = gPegSector;
+  // D/E isn't meaningful for financials (leverage is the business model) — show "—" instead
+  // of a misleading grade rather than sector-ranking a metric that shouldn't be graded at all.
+  const gDe = isFinancials
+    ? { grade: "—" as const, score: null, detail: "D/E isn't a meaningful signal for Financials — leverage is the business model, not a risk flag." }
+    : gradeBySector(de, "de", gicsSector, sectorDistributions, () => gradeDe(de));
+  const gFcf = isFinancials
+    ? { grade: "—" as const, score: null, detail: "FCF isn't a meaningful signal for Financials — bank/insurer cash flow statements don't map cleanly to this metric." }
+    : gradeFcf(fcfTotal, profile?.currency ?? null);
+  const gRoe = gRoeSector;
   const gRsi = gradeRsi(rsi);
+  const gMomentum = gradeMomentum12x1(momentum12x1);
   const gBeta = gradeBeta(beta);
-  const gFg = gradeFearGreed(fg.score, fg.label);
   const gPay = gradePayout(payoutPct);
+
+  // ── New metrics (REVIEW.md Track 2 step 3) — absolute-threshold graded for now;
+  // sector-relative grading for these is deferred (would need the sector-distributions
+  // batch build extended to pull several more Yahoo fields not currently fetched there).
+  const marketCapM = num(bag ?? {}, ["marketCapitalization"]);
+  const enterpriseValueM = num(bag ?? {}, ["enterpriseValue"]);
+  const evEbitda = num(bag ?? {}, ["evEbitdaTTM"]);
+  const interestCoverage = num(bag ?? {}, ["netInterestCoverageTTM", "netInterestCoverageAnnual"]);
+  const roic = num(bag ?? {}, ["roiTTM", "roiAnnual"]);
+  const revenueCagr3y = num(bag ?? {}, ["revenueGrowth3Y"]);
+  const grossMarginTTM = num(bag ?? {}, ["grossMarginTTM"]);
+  const grossMargin5Y = num(bag ?? {}, ["grossMargin5Y"]);
+  const operatingMarginTTM = num(bag ?? {}, ["operatingMarginTTM"]);
+  const operatingMargin5Y = num(bag ?? {}, ["operatingMargin5Y"]);
+  const roaTTM = num(bag ?? {}, ["roaTTM"]);
+  const roa5Y = num(bag ?? {}, ["roa5Y"]);
+  const currentRatioAnnual = num(bag ?? {}, ["currentRatioAnnual"]);
+  const currentRatioQuarterly = num(bag ?? {}, ["currentRatioQuarterly"]);
+  const ltDebtEquityAnnual = num(bag ?? {}, ["longTermDebt/equityAnnual"]);
+  const ltDebtEquityQuarterly = num(bag ?? {}, ["longTermDebt/equityQuarterly"]);
+  const assetTurnoverAnnual = num(bag ?? {}, ["assetTurnoverAnnual"]);
+  const assetTurnoverTTM = num(bag ?? {}, ["assetTurnoverTTM"]);
+
+  const fcfYieldPct =
+    fcfTotal != null && marketCapM != null && marketCapM > 0
+      ? (fcfTotal / (marketCapM * 1_000_000)) * 100
+      : null;
+
+  const netDebtToEbitda =
+    enterpriseValueM != null && marketCapM != null && evEbitda != null && enterpriseValueM !== 0
+      ? (evEbitda * (enterpriseValueM - marketCapM)) / enterpriseValueM
+      : null;
+
+  // Reduced-criteria Piotroski proxy (see gradePiotroski doc comment) — only criteria
+  // with both inputs available count toward maxPossible, so thin data doesn't get
+  // penalized as if every unavailable criterion failed.
+  let piotroskiScore = 0;
+  let piotroskiMax = 0;
+  if (roaTTM != null) {
+    piotroskiMax++;
+    if (roaTTM > 0) piotroskiScore++;
+  }
+  if (fcfTotal != null) {
+    piotroskiMax++;
+    if (fcfTotal > 0) piotroskiScore++;
+  }
+  if (roaTTM != null && roa5Y != null) {
+    piotroskiMax++;
+    if (roaTTM > roa5Y) piotroskiScore++;
+  }
+  if (ltDebtEquityQuarterly != null && ltDebtEquityAnnual != null) {
+    piotroskiMax++;
+    if (ltDebtEquityQuarterly < ltDebtEquityAnnual) piotroskiScore++;
+  }
+  if (currentRatioQuarterly != null && currentRatioAnnual != null) {
+    piotroskiMax++;
+    if (currentRatioQuarterly > currentRatioAnnual) piotroskiScore++;
+  }
+  if (grossMarginTTM != null && grossMargin5Y != null) {
+    piotroskiMax++;
+    if (grossMarginTTM > grossMargin5Y) piotroskiScore++;
+  }
+  if (assetTurnoverTTM != null && assetTurnoverAnnual != null) {
+    piotroskiMax++;
+    if (assetTurnoverTTM > assetTurnoverAnnual) piotroskiScore++;
+  }
+
+  const balanceSheet = balanceSheetRes.status === "fulfilled" ? balanceSheetRes.value : null;
+  let altmanZ: number | null = null;
+  if (balanceSheet && marketCapM != null) {
+    const marketCapRaw = marketCapM * 1_000_000;
+    const workingCapital = balanceSheet.totalCurrentAssets - balanceSheet.totalCurrentLiabilities;
+    if (balanceSheet.totalAssets > 0 && balanceSheet.totalLiab > 0) {
+      altmanZ =
+        1.2 * (workingCapital / balanceSheet.totalAssets) +
+        1.4 * (balanceSheet.retainedEarnings / balanceSheet.totalAssets) +
+        3.3 * (balanceSheet.ebit / balanceSheet.totalAssets) +
+        0.6 * (marketCapRaw / balanceSheet.totalLiab) +
+        1.0 * (balanceSheet.totalRevenue / balanceSheet.totalAssets);
+    }
+  }
+
+  const gFcfYield = gradeFcfYield(fcfYieldPct);
+  const gPiotroski = gradePiotroski(piotroskiScore, piotroskiMax);
+  const gRoic = gradeRoic(roic);
+  const gNetDebtEbitda = gradeBySector(
+    netDebtToEbitda,
+    "netDebtEbitda",
+    gicsSector,
+    sectorDistributions,
+    () => gradeNetDebtToEbitda(netDebtToEbitda),
+  );
+  const gInterestCoverage = gradeInterestCoverage(interestCoverage);
+  const gEvEbitda = gradeBySector(evEbitda, "evEbitda", gicsSector, sectorDistributions, () => gradeEvEbitda(evEbitda));
+  // Sector percentile is the primary signal when available; the level+trend heuristic
+  // (TTM vs ~5yr average) is the fallback, same pattern as pe/peg/roe/de above.
+  const gOperatingMargin = gradeBySector(
+    operatingMarginTTM,
+    "operatingMargin",
+    gicsSector,
+    sectorDistributions,
+    () => gradeMarginTrend({ label: "Operating margin", ttm: operatingMarginTTM, historical: operatingMargin5Y }),
+  );
+  const gRevenueCagr = gradeRevenueCagr3y(revenueCagr3y);
+  const gAltmanZ = gradeAltmanZ(altmanZ);
+
+  const fcfYieldVal = fcfYieldPct == null ? "—" : `${fmt(fcfYieldPct, 1)}%`;
+  const piotroskiVal = piotroskiMax === 0 ? "—" : `${piotroskiScore}/${piotroskiMax}`;
+  const roicVal = roic == null ? "—" : `${fmt(roic, 1)}%`;
+  const netDebtEbitdaVal = netDebtToEbitda == null ? "—" : `${fmt(netDebtToEbitda, 2)}×`;
+  const interestCoverageVal = interestCoverage == null ? "—" : `${fmt(interestCoverage, 1)}×`;
+  const evEbitdaVal = evEbitda == null ? "—" : `${fmt(evEbitda, 1)}×`;
+  const operatingMarginVal = operatingMarginTTM == null ? "—" : `${fmt(operatingMarginTTM, 1)}%`;
+  const revenueCagrVal = revenueCagr3y == null ? "—" : `${fmt(revenueCagr3y, 1)}%`;
+  const altmanZVal = altmanZ == null ? "—" : fmt(altmanZ, 2);
 
   const peVal =
     pe == null ? "—" : pe <= 0 ? "N/M" : `${fmt(pe, 2)}×`;
@@ -483,15 +703,20 @@ export async function buildStockReport(
 
   const roeVal = roe == null ? "—" : `${fmt(roe, 1)}%`;
   const rsiVal = rsi == null ? "—" : fmt(rsi, 1);
+  const momentumVal = momentum12x1 == null ? "—" : `${momentum12x1 >= 0 ? "+" : ""}${fmt(momentum12x1, 1)}%`;
   const betaVal = beta == null ? "—" : fmt(beta, 2);
-  const fgVal =
-    fg.score == null ? "—" : `${fmt(fg.score, 0)}${fg.label ? ` · ${fg.label}` : ""}`;
   const payVal = payoutPct == null ? "—" : `${fmt(payoutPct, 1)}%`;
 
+  const coverageBlurb =
+    analystCount != null
+      ? ` Covered by ~${analystCount} analyst${analystCount === 1 ? "" : "s"}${
+          targetDispersionPct != null ? `, target spread ~${fmt(targetDispersionPct, 0)}% of consensus` : ""
+        }.`
+      : "";
   const targetBlurb =
     targetMean != null && lastPrice != null
-      ? `Consensus ~${profile?.currency ?? ""} ${fmt(targetMean, 2)} vs. spot ${fmt(lastPrice, 2)}.`
-      : "Wall Street mean 12‑month price objective vs. current price.";
+      ? `Consensus ~${profile?.currency ?? ""} ${fmt(targetMean, 2)} vs. spot ${fmt(lastPrice, 2)}.${coverageBlurb}`
+      : `Wall Street mean 12‑month price objective vs. current price.${coverageBlurb}`;
 
   const metrics = [
     buildMetricBlock(
@@ -537,9 +762,16 @@ export async function buildStockReport(
       gRoe,
     ),
     buildMetricBlock(
+      "momentum12x1",
+      "12-1 month momentum",
+      "Trailing 12mo return excluding the most recent month — standard academic momentum factor.",
+      momentumVal,
+      gMomentum,
+    ),
+    buildMetricBlock(
       "rsi",
       "RSI (14)",
-      "Momentum: >70 overbought, <30 oversold (rules of thumb).",
+      "Momentum: >70 overbought, <30 oversold (rules of thumb). Informational only — not scored.",
       rsiVal,
       gRsi,
     ),
@@ -551,24 +783,82 @@ export async function buildStockReport(
       gBeta,
     ),
     buildMetricBlock(
-      "fg",
-      "Fear & Greed index",
-      fg.source + (fg.error ? ` (${fg.error})` : ""),
-      fgVal,
-      { grade: gFg.grade, score: gFg.scoreN ?? undefined, detail: gFg.detail },
-    ),
-    buildMetricBlock(
       "payout",
       "Dividend payout ratio",
       "% of earnings paid as dividends; very high can stress sustainability.",
       payVal,
       gPay,
     ),
+    buildMetricBlock(
+      "fcfYield",
+      "FCF yield",
+      "Free cash flow ÷ market cap — cash return you'd theoretically get owning the whole company.",
+      fcfYieldVal,
+      gFcfYield,
+    ),
+    buildMetricBlock(
+      "piotroski",
+      "F-Score (proxy)",
+      "Reduced-criteria Piotroski proxy — profitability, trend, leverage, liquidity, efficiency checks.",
+      piotroskiVal,
+      gPiotroski,
+    ),
+    buildMetricBlock(
+      "roic",
+      "ROIC (proxy)",
+      "Return on invested capital — Finnhub's ROI metric used as a proxy (see detail).",
+      roicVal,
+      gRoic,
+    ),
+    buildMetricBlock(
+      "netDebtEbitda",
+      "Net debt / EBITDA",
+      "Leverage relative to cash earnings — lower means faster payoff capacity.",
+      netDebtEbitdaVal,
+      gNetDebtEbitda,
+    ),
+    buildMetricBlock(
+      "interestCoverage",
+      "Interest coverage",
+      "Earnings ÷ interest expense — how comfortably debt service is covered.",
+      interestCoverageVal,
+      gInterestCoverage,
+    ),
+    buildMetricBlock(
+      "evEbitda",
+      "EV / EBITDA",
+      "Enterprise value ÷ EBITDA — valuation multiple neutral to capital structure.",
+      evEbitdaVal,
+      gEvEbitda,
+    ),
+    buildMetricBlock(
+      "operatingMargin",
+      "Operating margin (trend)",
+      "Operating income ÷ revenue, TTM vs. ~5yr average — profitability level and direction.",
+      operatingMarginVal,
+      gOperatingMargin,
+    ),
+    buildMetricBlock(
+      "revenueCagr3y",
+      "Revenue CAGR (3y)",
+      "Compound annual revenue growth over the last 3 years.",
+      revenueCagrVal,
+      gRevenueCagr,
+    ),
+    buildMetricBlock(
+      "altmanZ",
+      "Altman Z-Score",
+      "Bankruptcy-risk screen from balance sheet + income statement ratios (1968 formula).",
+      altmanZVal,
+      gAltmanZ,
+    ),
   ];
 
   if (warnings.length === 0 && !profile?.name && lastPrice == null) {
-    warnings.push("No data returned — check the symbol/exchange suffix (e.g. 7203.T).");
+    warnings.push(warn("no_data", "No data returned — check the symbol/exchange suffix (e.g. 7203.T)."));
   }
+
+  const composite = computeCompositeScore(metrics);
 
   return {
     symbol,
@@ -580,6 +870,13 @@ export async function buildStockReport(
     metrics,
     warnings,
     resolutionNote: resolutionNote ?? null,
+    composite,
+    dataSource,
+    description: description?.longBusinessSummary ?? null,
+    industry: description?.industry ?? null,
+    website: description?.website ?? null,
+    fullTimeEmployees: description?.fullTimeEmployees ?? null,
+    recentNews,
   };
 }
 
