@@ -174,8 +174,8 @@ async function buildPolicyRate(
     const current = obs[0].value;
     const changePoint = obs.find((o) => o.value !== current);
     const previous = changePoint?.value ?? fallback.previous;
-    const lastChange = changePoint?.date ?? fallback.lastChange;
-    const isDaily = obs.length > 60;
+    const lastChange = changePoint ? obs[obs.indexOf(changePoint)-1].date : "Unknown";
+    const isDaily = obs.length > 1 && Date.parse(obs[0].date)-Date.parse(obs[1].date)<7*86400000;
 
     // DFF is the effective/market overnight rate — it drifts a few bp most days,
     // which would make nearly every day look like a "decision." For the US, derive
@@ -215,7 +215,7 @@ async function buildBondYield(tenor: string, seriesId: string): Promise<BondYiel
   try {
     const obs = await fetchFredSeries(seriesId, { limit: 1500, sortOrder: "desc" });
     if (obs.length === 0) return { tenor, seriesId, current: null, history: [] };
-    const isDaily = obs.length > 60;
+    const isDaily = obs.length > 1 && Date.parse(obs[0].date)-Date.parse(obs[1].date)<7*86400000;
     return { tenor, seriesId, current: obs[0].value, history: toHistory(obs, isDaily) };
   } catch {
     return { tenor, seriesId, current: null, history: [] };
@@ -253,7 +253,7 @@ async function buildRatesPayload(): Promise<{ countries: CountryRates[]; live: b
     return { countries, live: false };
   }
   const countries = await Promise.all((["us", "japan", "korea"] as const).map(buildCountry));
-  return { countries, live: true };
+  return { countries, live: countries.every(c=>c.policyRate.isLive) };
 }
 
 const getCachedRates = unstable_cache(buildRatesPayload, ["rates-v3-fred"], {

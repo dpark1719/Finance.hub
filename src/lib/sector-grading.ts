@@ -57,7 +57,9 @@ export function percentileRank(value: number, sorted: number[]): number {
     if (sorted[mid] < value) lo = mid + 1;
     else hi = mid;
   }
-  return Math.round((lo / sorted.length) * 100);
+  let upper=lo;
+  while (upper < sorted.length && sorted[upper] === value) upper++;
+  return Math.round(100*(lo+upper)/(2*sorted.length));
 }
 
 export type SectorGradeResult = {

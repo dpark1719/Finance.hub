@@ -1,0 +1,42 @@
+// FY2026 metro Fair Market Rents in USD, studio through four bedrooms.
+// https://www.huduser.gov/portal/datasets/fmr/fmr2026/FY2026_FMR_Schedule.pdf
+// Manually matched to the county of the named city. Include utilities only once.
+import type { CityData } from "./lifestyle-types";
+
+export const HUD_RENTS: Partial<Record<string, CityData["fmr"]>> = {
+  chicago: [1480, 1581, 1781, 2294, 2653],
+  "madison-wi": [1268, 1482, 1694, 2236, 2509],
+  "milwaukee-wi": [1027, 1119, 1338, 1648, 1784],
+  dallas: [1582, 1648, 1931, 2431, 3091],
+  "fort-worth-tx": [1427, 1473, 1723, 2273, 2815],
+  "el-paso-tx": [821, 1013, 1191, 1633, 1998],
+  sf: [2485, 2977, 3604, 4604, 4772],
+  "atherton-ca": [2485, 2977, 3604, 4604, 4772],
+  minneapolis: [1242, 1405, 1709, 2262, 2531],
+  nyc: [2529, 2655, 2910, 3644, 3959],
+  la: [1863, 2085, 2601, 3298, 3672],
+  "san-diego": [2288, 2459, 3001, 3998, 4845],
+  "san-jose": [2621, 2982, 3483, 4602, 5010],
+  houston: [1280, 1323, 1573, 2116, 2639],
+  phoenix: [1457, 1583, 1839, 2452, 2720],
+  seattle: [2074, 2146, 2501, 3272, 3847],
+  austin: [1474, 1562, 1852, 2347, 2760],
+  boston: [2359, 2476, 2941, 3526, 3894],
+  denver: [1643, 1754, 2089, 2734, 3049],
+  atlanta: [1585, 1660, 1820, 2182, 2605],
+  philly: [1397, 1520, 1810, 2170, 2423],
+  "san-antonio": [1077, 1177, 1426, 1830, 2132],
+  dc: [1953, 2015, 2246, 2835, 3332],
+  miami: [1828, 1995, 2436, 3127, 3613],
+  baltimore: [1362, 1511, 1857, 2358, 2611],
+  nashville: [1507, 1578, 1730, 2211, 2696],
+  tampa: [1593, 1696, 1977, 2527, 3077],
+  "kansas-city": [1095, 1197, 1358, 1769, 2103],
+  columbus: [1111, 1194, 1430, 1715, 1927],
+  portland: [1570, 1677, 1922, 2619, 3109],
+  charlotte: [1469, 1538, 1686, 2076, 2637],
+  raleigh: [1524, 1596, 1750, 2196, 2936],
+  detroit: [1009, 1122, 1411, 1724, 1868],
+  vegas: [1333, 1478, 1735, 2413, 2764],
+  indianapolis: [1118, 1267, 1473, 1907, 2338],
+};

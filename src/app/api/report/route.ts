@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * "apple" all hit one cache entry — matches sp500-heatmap/top-upside's TTL pattern. */
 const getCachedReport = unstable_cache(
   async (symbol: string) => buildStockReport(symbol, null),
-  ["stock-report-v1"],
+  ["stock-report-v2"],
   { revalidate: 60 },
 );
 

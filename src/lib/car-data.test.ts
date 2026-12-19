@@ -113,8 +113,8 @@ describe("estimateOwnership — depreciation and maintenance", () => {
     const car = makeCar();
     const costs = estimateOwnership(car.msrp, 0, 7, 60, car, false, 0);
     expect(costs.depreciation).toBeGreaterThan(0);
-    expect(costs.total).toBeGreaterThanOrEqual(
-      costs.monthlyPayment + costs.insurance + costs.gas + costs.maintenance + costs.depreciation,
+    expect(costs.total).toBe(
+      costs.monthlyPayment + costs.insurance + costs.gas + costs.maintenance,
     );
   });
 

@@ -66,7 +66,7 @@ export type CarAffordabilityState = {
 // Year-band width for grouping used-car estimates — matches nothing observed,
 // just buckets the depreciation curve into readable 3-year chunks.
 const YEAR_BAND_SIZE = 3;
-const currentYear = 2026;
+const currentYear = new Date().getFullYear();
 
 type FinderRow = {
   car: CarModel;
@@ -187,7 +187,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
       if (finderFuel !== "any" && car.fuel !== finderFuel) continue;
 
       if (finderCondition !== "used") {
-        if (car.msrp <= budget && car.years[1] >= currentYear) {
+        if (currentYear >= finderMinYear && currentYear <= finderMaxYear && car.msrp <= budget && car.years[1] >= currentYear) {
           const costs = estimateOwnership(car.msrp, carDown, rate, carTerm, car, false);
           results.push({
             car,
@@ -203,7 +203,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
       }
 
       if (finderCondition !== "new") {
-        for (let yr = Math.max(car.years[0], finderMinYear); yr < Math.min(car.years[1], currentYear); yr++) {
+        for (let yr = Math.max(car.years[0], finderMinYear); yr <= Math.min(car.years[1], currentYear - 1); yr++) {
           if (yr > finderMaxYear) continue;
           const age = currentYear - yr;
           const price = usedCarPrice(car, age);
@@ -333,7 +333,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                       <span className="font-mono text-slate-700 dark:text-zinc-300">${formatMoney(tier.loanAmount)}</span>
                     </div>
                     <div className="flex justify-between text-slate-600 dark:text-zinc-400">
-                      <span>Monthly payment</span>
+                      <span>Payment ceiling</span>
                       <span className="font-mono text-slate-700 dark:text-zinc-300">${formatMoney(tier.maxMonthlyPayment)}/mo</span>
                     </div>
                     <div className="flex justify-between text-slate-600 dark:text-zinc-400">
@@ -344,7 +344,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
 
                   {costs && sample && (
                     <div className="mt-4 border-t border-slate-200 dark:border-zinc-800 pt-3">
-                      <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Estimated total monthly cost</p>
+                      <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Example monthly cash budget</p>
                       <div className="mt-2 space-y-1 text-xs">
                         <div className="flex justify-between text-slate-600 dark:text-zinc-400">
                           <span>Payment</span>
@@ -362,12 +362,8 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                           <span>Maintenance</span>
                           <span className="font-mono">${formatMoney(costs.maintenance)}</span>
                         </div>
-                        <div className="flex justify-between text-slate-600 dark:text-zinc-400">
-                          <span>Depreciation</span>
-                          <span className="font-mono">${formatMoney(costs.depreciation)}</span>
-                        </div>
                         <div className="mt-1 flex justify-between border-t border-slate-200 dark:border-zinc-800 pt-1 font-medium text-slate-900 dark:text-white">
-                          <span>Total</span>
+                          <span>Monthly cash outlay</span>
                           <span className="font-mono">${formatMoney(costs.total)}/mo</span>
                         </div>
                       </div>
@@ -375,8 +371,8 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                         e.g. {sample.years[1] >= currentYear ? "New" : ""} {sample.make} {sample.model}
                       </p>
                       <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-500">
-                        Depreciation is cash lost to resale value, not a bill — included so &quot;total&quot; reflects
-                        true cost of ownership, not just what you&apos;re billed monthly.
+                        Estimated depreciation of ${formatMoney(costs.depreciation)}/mo is separate from cash expenses.
+                        Assumes 1,000 mi/mo, $3.50/gal and 13¢/kWh. Taxes and title are extra.
                       </p>
                     </div>
                   )}
@@ -387,6 +383,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
         </div>
       </div>
 
+      <LiveListingsPanel budget={carTiers[1].maxCarPrice}/>
       {/* Car Finder */}
       <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)]">
         <button
@@ -395,9 +392,9 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
           className="flex w-full items-center justify-between px-5 py-4 text-left"
         >
           <div>
-            <h3 className="text-base font-semibold text-slate-900 dark:text-white">Find cars in your budget</h3>
+            <h3 className="text-base font-semibold text-slate-900 dark:text-white">Explore estimated ownership costs</h3>
             <p className="mt-0.5 text-sm text-slate-500 dark:text-zinc-500">
-              Browse {CARS.length}+ models — filter by brand, type, new/used, and more
+              2026 catalog · {CARS.length} models — filter by brand, type, new/used, and more
             </p>
           </div>
           <span className="text-lg text-slate-500 dark:text-zinc-500">{finderOpen ? "▾" : "▸"}</span>
@@ -469,11 +466,11 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                     autoComplete="postal-code"
                     maxLength={5}
                     className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-blue-500"
-                    value={finderZipStr}
+                    aria-label="Marketplace ZIP" value={finderZipStr}
                     onChange={(e) =>
                       setFinderZipStr(e.target.value.replace(/\D/g, "").slice(0, 5))
                     }
-                    placeholder="90210"
+                    placeholder="Enter ZIP"
                   />
                   <button
                     type="button"
@@ -493,9 +490,9 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
               <div>
                 <label className="block text-xs font-medium text-slate-500 dark:text-zinc-500">Year range</label>
                 <div className="mt-1 flex gap-1">
-                  <input type="number" className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-blue-500" value={finderMinYear} onChange={(e) => setFinderMinYear(Number(e.target.value) || 2010)} min={2010} max={2026} />
+                  <input type="number" className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-blue-500" value={finderMinYear} onChange={(e) => setFinderMinYear(Number(e.target.value) || 2010)} min={2010} max={currentYear} />
                   <span className="self-center text-slate-500 dark:text-zinc-500">–</span>
-                  <input type="number" className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-blue-500" value={finderMaxYear} onChange={(e) => setFinderMaxYear(Number(e.target.value) || 2026)} min={2010} max={2026} />
+                  <input type="number" className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-blue-500" value={finderMaxYear} onChange={(e) => setFinderMaxYear(Number(e.target.value) || currentYear)} min={2010} max={currentYear} />
                 </div>
               </div>
               <div>
@@ -510,20 +507,8 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
 
             {/* Results */}
             <div className="mt-5">
-              <p className="text-sm text-slate-600 dark:text-zinc-400">{finderResults.length} model/year groups found</p>
-              {finderResults.length > 0 && (
-                <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-zinc-500">
-                  These are <span className="text-slate-600 dark:text-zinc-400">estimated price ranges</span> from a depreciation model,
-                  not live inventory — we don&apos;t have a listings feed. Each card opens{" "}
-                  <span className="text-slate-600 dark:text-zinc-400">one</span> marketplace with a targeted search (year range,
-                  make/model, body style, fuel, price band) for ZIP{" "}
-                  <span className="font-mono text-slate-600 dark:text-zinc-400">
-                    {finderZipStr.length === 5 ? finderZipStr : "90210"}
-                  </span>
-                  {" "}so you can see what&apos;s actually listed. The site rotates by vehicle so every link stays as specific as
-                  possible.
-                </p>
-              )}
+              <p className="text-sm">{finderResults.length} modeled groups shown. These are estimates. Enter your ZIP for marketplace searches. Use the separate inventory search above for dealer listings.</p>
+              {finderMinYear > finderMaxYear && <p role="alert">Check the year range.</p>}
               {finderResults.length === 0 ? (
                 <p className="mt-4 text-center text-sm text-slate-500 dark:text-zinc-500">No vehicles match your filters and budget. Try broadening your search.</p>
               ) : (
@@ -577,7 +562,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-zinc-500">typically, per the depreciation model</p>
                         <div className="mt-2 flex items-baseline justify-between text-xs">
-                          <span className="text-slate-600 dark:text-zinc-400">Est. total monthly</span>
+                          <span className="text-slate-600 dark:text-zinc-400">Monthly cash budget</span>
                           <span className="font-mono font-medium text-blue-400">
                             {r.monthlyMin === r.monthlyMax
                               ? `$${formatMoney(r.monthlyMin)}/mo`
@@ -596,7 +581,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                           <p className="mb-2 text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
                             Search live listings
                           </p>
-                          <a
+                          {/^\d{5}$/.test(finderZipStr) ? <a
                             href={dealerLink.href}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -611,17 +596,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                                 ? ` · ${r.car.fuel === "electric" ? "Electric" : "Hybrid"}`
                                 : ""}
                             </span>
-                          </a>
-                          <LiveListingsPanel
-                            make={r.car.make}
-                            model={r.car.model}
-                            yearMin={r.yearMin}
-                            yearMax={r.yearMax}
-                            zip={finderZipStr.length === 5 ? finderZipStr : "90210"}
-                            priceMin={priceBand.min}
-                            priceMax={priceBand.max}
-                            fuel={r.car.fuel}
-                          />
+                          </a> : <p>Enter a five-digit ZIP above.</p>}
                         </div>
                       </div>
                     );
@@ -655,7 +630,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
           </label>
         </div>
 
-        {showPeerMarketplaces && (
+        {showPeerMarketplaces && /^\d{5}$/.test(finderZipStr) && (
           <div className="px-5 py-5">
             <div className="max-w-md">
               <label className="block text-xs font-medium text-slate-500 dark:text-zinc-500">Craigslist region</label>

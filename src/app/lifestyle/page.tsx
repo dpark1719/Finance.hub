@@ -3,7 +3,8 @@
 import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
 import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CITIES, INCOME_LEVELS, type CityData } from "@/lib/lifestyle-data";
+import { planBudget } from "@/lib/budget-plan";
+import { CITIES, computeBudget, stateCovered, rentSource, type CityData } from "@/lib/lifestyle-data";
 
 /* ── Types ────────────────────────────────────────────────────── */
 
@@ -14,7 +15,9 @@ interface BudgetResult {
   budget: {
     grossIncome: number;
     federalTax: number;
-    stateTax: number;
+    stateTax: number | null;
+    stateCovered: boolean;
+    shortfall: number;
     localTax: number;
     fica: number;
     totalTax: number;
@@ -30,6 +33,7 @@ interface BudgetResult {
     insurance: number;
     personal: number;
     totalEssentials: number;
+    afterEssentials: number;
     discretionary: number;
     savingsCapacity: number;
     lifestyleTier: string;
@@ -42,6 +46,7 @@ interface BudgetResult {
     country: string;
     monthlyNet: number;
     rent: number;
+    afterEssentials: number;
     discretionary: number;
     lifestyleTier: string;
     tierColor: string;
@@ -140,33 +145,12 @@ function fmtPrice(n: number): string {
   return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
 }
 
-const DEFAULT_US_RENT_SCOPE =
-  "U.S. amounts use HUD Fair Market Rent where we have matched the city to a metro: a regional benchmark for the whole metropolitan statistical area (often near the 40th percentile of rents), not one neighborhood or a luxury building. Downtown and waterfront districts are usually above this; outer neighborhoods and many suburbs are often closer.";
 
 function buildRentDetail(city: CityData, rent: number, bedrooms: string): CategoryDetail {
   const nh = CITY_NEIGHBORHOODS[city.id];
   const rpp = city.rpp;
   const br = bedrooms.toLowerCase();
-  let description: string;
-
-  if (city.country === "US") {
-    description = `Budget line ${fmtPrice(rent)}/mo for a ${br} is tied to HUD’s metro-wide Fair Market Rent for this market—not a typical Loop or downtown high-rise listing. It’s meant as a regional planning benchmark (see “What this number represents” below).`;
-    if (rpp >= 120) {
-      description += ` In high-cost metros, listings in the urban core often run hundreds above this HUD figure for the same bedroom count.`;
-    } else if (rpp >= 105) {
-      description += ` Core city neighborhoods usually skew higher than the metro average; many listings closer to this range appear farther from the central business district.`;
-    } else {
-      description += ` In lower-cost markets, actual asking rents sometimes track closer to this benchmark across more of the city.`;
-    }
-  } else if (rpp >= 120) {
-    description = `At ${fmtPrice(rent)}/mo for a ${br}, expect a compact unit in an older building or walk-up. Newer builds and doorman buildings cost 20–40% more.`;
-  } else if (rpp >= 105) {
-    description = `At ${fmtPrice(rent)}/mo for a ${br}, you'll find a standard apartment with in-unit laundry in many areas. Central neighborhoods run higher.`;
-  } else if (rpp >= 95) {
-    description = `At ${fmtPrice(rent)}/mo for a ${br}, you can get a well-sized apartment in good neighborhoods, often with parking included.`;
-  } else {
-    description = `At ${fmtPrice(rent)}/mo for a ${br}, housing is affordable — spacious apartments or small houses available in central areas.`;
-  }
+  const description = `Your plan includes ${fmtPrice(rent)}/mo for a ${br}. Check neighborhood rents, upfront deposits and fees. Set utilities to zero if your rent includes them.`;
 
   const items: DetailItem[] = [];
 
@@ -174,20 +158,21 @@ function buildRentDetail(city: CityData, rent: number, bedrooms: string): Catego
     items.push({
       label: "What this number represents",
       price: "",
-      note: city.rentAreaNote ?? DEFAULT_US_RENT_SCOPE,
+      note: rentSource(city),
     });
   }
 
   if (nh) {
     items.push({
-      label: "Budget-friendly areas (often closer to the HUD line)",
+      label: "Lower-cost neighborhoods to research",
       price: "",
       note: nh.affordable,
     });
     items.push({ label: "Mid-range neighborhoods", price: "", note: nh.mid });
-    items.push({ label: "Premium neighborhoods (usually above the HUD benchmark)", price: "", note: nh.pricey });
+    items.push({ label: "Higher-cost neighborhoods to research", price: "", note: nh.pricey });
   }
 
+  if(city.country !== "US") return {description, items};
   items.push({ label: "Broker / agent fee (if applicable)", price: rpp >= 115 ? "1–2 months' rent" : "Typically none" });
   items.push({ label: "Security deposit", price: "1 month's rent typical" });
   items.push({ label: "Renters insurance", price: `${fmtPrice(scale(15, rpp))}–${fmtPrice(scale(30, rpp))}/mo` });
@@ -340,46 +325,6 @@ function buildDiscretionaryDetail(city: CityData, monthlyDisc: number): Category
 
 type CategoryKey = "rent" | "food" | "transport" | "healthcare" | "utilities" | "insurance" | "personal" | "discretionary";
 
-function mergeBudgetOverrides(
-  b: BudgetResult["budget"],
-  o: Partial<Record<CategoryKey, number>>,
-): BudgetResult["budget"] {
-  const pick = (k: CategoryKey, base: number) => {
-    const v = o[k];
-    return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : base;
-  };
-  const rent = pick("rent", b.rent);
-  const food = pick("food", b.food);
-  const transportation = pick("transport", b.transportation);
-  const healthcare = pick("healthcare", b.healthcare);
-  const utilities = pick("utilities", b.utilities);
-  const insurance = pick("insurance", b.insurance);
-  const personal = pick("personal", b.personal);
-  const discretionary = pick("discretionary", b.discretionary);
-  const essentials =
-    rent +
-    food +
-    transportation +
-    healthcare +
-    utilities +
-    insurance +
-    personal +
-    discretionary;
-  const savingsCapacity = Math.max(0, b.monthlyNet - essentials);
-  return {
-    ...b,
-    rent,
-    food,
-    transportation,
-    healthcare,
-    utilities,
-    insurance,
-    personal,
-    discretionary,
-    savingsCapacity,
-  };
-}
-
 function getCategoryDetail(
   key: CategoryKey,
   city: CityData,
@@ -508,7 +453,9 @@ export default function LifestylePage() {
         if (typeof p.cityId === "string") {
           const c = CITIES.find((x) => x.id === p.cityId);
           if (c) {
-            setSelectedCity(c);
+            setBudgetOverrides({});
+    setCompareId("");
+    setSelectedCity(c);
             setCityQuery(
               c.country === "US" ? `${c.name}, ${c.state}` : `${c.name}, ${COUNTRY_NAMES[c.country] ?? c.country}`,
             );
@@ -587,6 +534,8 @@ export default function LifestylePage() {
   }, [cityQuery]);
 
   const selectCity = useCallback((c: CityData) => {
+    setBudgetOverrides({});
+    setCompareId("");
     setSelectedCity(c);
     setCityQuery(cityLabel(c));
     setShowDropdown(false);
@@ -624,25 +573,29 @@ export default function LifestylePage() {
     });
   }, []);
 
-  const bRaw = result?.budget ?? null;
+  const comparisonOptions = useMemo(()=>CITIES.filter(c=>c.id!==selectedCity?.id).sort((a,b)=>a.name.localeCompare(b.name)),[selectedCity]);
+  const [compareId, setCompareId] = useState("");
+  const otherCity = CITIES.find(c => c.id === compareId);
+  const other = result && otherCity ? computeBudget(otherCity, result.income, result.household) : null;
+  const bRaw = result && result.city.id === selectedCity?.id && result.income === income && result.household === household ? result.budget : null;
   const displayB = useMemo(() => {
     if (!bRaw) return null;
-    return mergeBudgetOverrides(bRaw, budgetOverrides);
+    return { ...bRaw, ...planBudget(bRaw, budgetOverrides) };
   }, [bRaw, budgetOverrides]);
 
   const details = useMemo(() => {
-    if (!bRaw || !selectedCity) return null;
+    if (!displayB || !selectedCity) return null;
     return {
-      rent: getCategoryDetail("rent", selectedCity, bRaw, household),
-      food: getCategoryDetail("food", selectedCity, bRaw, household),
-      transport: getCategoryDetail("transport", selectedCity, bRaw, household),
-      healthcare: getCategoryDetail("healthcare", selectedCity, bRaw, household),
-      utilities: getCategoryDetail("utilities", selectedCity, bRaw, household),
-      insurance: getCategoryDetail("insurance", selectedCity, bRaw, household),
-      personal: getCategoryDetail("personal", selectedCity, bRaw, household),
-      discretionary: getCategoryDetail("discretionary", selectedCity, bRaw, household),
+      rent: getCategoryDetail("rent", selectedCity, displayB, household),
+      food: getCategoryDetail("food", selectedCity, displayB, household),
+      transport: getCategoryDetail("transport", selectedCity, displayB, household),
+      healthcare: getCategoryDetail("healthcare", selectedCity, displayB, household),
+      utilities: getCategoryDetail("utilities", selectedCity, displayB, household),
+      insurance: getCategoryDetail("insurance", selectedCity, displayB, household),
+      personal: getCategoryDetail("personal", selectedCity, displayB, household),
+      discretionary: getCategoryDetail("discretionary", selectedCity, displayB, household),
     };
-  }, [bRaw, selectedCity, household]);
+  }, [displayB, selectedCity, household]);
 
   const donutSlices: DonutSlice[] = displayB
     ? [
@@ -653,6 +606,7 @@ export default function LifestylePage() {
         { label: "Utilities", value: displayB.utilities, color: "#8b5cf6" },
         { label: "Insurance", value: displayB.insurance, color: "#ec4899" },
         { label: "Personal", value: displayB.personal, color: "#14b8a6" },
+        { label: "Savings", value: displayB.savingsCapacity, color: "#0d9488" },
         { label: "Discretionary", value: displayB.discretionary, color: "#6b7280" },
       ]
     : [];
@@ -669,8 +623,7 @@ export default function LifestylePage() {
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
           Enter a city and income level to see a full budget breakdown — rent,
-          taxes, food, transport, and how much is left over. Covers 80+ US
-          cities and 100 global cities with region-adjusted cost estimates.
+          taxes, food, transport, and how much is left over. Compare {CITIES.length.toLocaleString("en-US")} cities using the same annual income in USD.
         </p>
       </header>
 
@@ -683,6 +636,11 @@ export default function LifestylePage() {
               City
             </label>
             <input
+              aria-label="City"
+              onKeyDown={e => {
+                if (e.key === "Enter" && showDropdown && filteredCities.length) selectCity(filteredCities[0]);
+                if (e.key === "Escape") setShowDropdown(false);
+              }}
               ref={inputRef}
               type="text"
               value={cityQuery}
@@ -698,11 +656,11 @@ export default function LifestylePage() {
             />
             {showDropdown && filteredCities.length > 0 && (
               <ul className="absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-auto rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-xl">
-                {filteredCities.map((c) => (
+                {filteredCities.slice(0,60).map((c) => (
                   <li key={c.id}>
                     <button
                       type="button"
-                      onMouseDown={() => selectCity(c)}
+                      onClick={() => selectCity(c)}
                       className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-slate-800 dark:text-zinc-200 hover:bg-slate-200 dark:bg-zinc-800"
                     >
                       <span className="font-medium">{c.name}</span>
@@ -721,18 +679,10 @@ export default function LifestylePage() {
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-zinc-500">
               Annual Income
             </label>
-            <select
-              value={income}
-              onChange={(e) => setIncome(e.target.value ? Number(e.target.value) : "")}
-              className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-slate-200 dark:bg-zinc-800/80 px-4 py-3 text-base text-slate-900 dark:text-white outline-none ring-blue-500/30 focus:border-blue-500/50 focus:ring-2 sm:text-sm"
-            >
-              <option value="">Select...</option>
-              {INCOME_LEVELS.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
+            <input type="number" aria-label="Annual income in USD" placeholder="e.g. 85000"
+              min={1} max={100000000} value={income}
+              onChange={e=>setIncome(e.target.value ? Number(e.target.value) : "")}
+              className="w-full rounded-lg border border-slate-300 bg-transparent px-4 py-3 dark:border-zinc-700" />
           </div>
 
           {/* Household size */}
@@ -741,7 +691,7 @@ export default function LifestylePage() {
               Household
             </label>
             <select
-              value={household}
+              aria-label="Household size" value={household}
               onChange={(e) => setHousehold(Number(e.target.value))}
               className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-slate-200 dark:bg-zinc-800/80 px-4 py-3 text-base text-slate-900 dark:text-white outline-none ring-blue-500/30 focus:border-blue-500/50 focus:ring-2 sm:text-sm"
             >
@@ -758,7 +708,7 @@ export default function LifestylePage() {
             <button
               type="button"
               onClick={calculate}
-              disabled={loading || !selectedCity || !income}
+              disabled={loading || !selectedCity || !income || income < 1 || income > 100000000}
               className="touch-manipulation w-full rounded-lg bg-blue-600 px-6 py-3 text-base font-medium text-slate-900 dark:text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:text-sm"
             >
               {loading ? "Calculating..." : "Calculate"}
@@ -833,7 +783,9 @@ export default function LifestylePage() {
                       if (typeof p.cityId === "string") {
                         const c = CITIES.find((x) => x.id === p.cityId);
                         if (c) {
-                          setSelectedCity(c);
+                          setBudgetOverrides({});
+    setCompareId("");
+    setSelectedCity(c);
                           setCityQuery(
                             c.country === "US"
                               ? `${c.name}, ${c.state}`
@@ -891,6 +843,12 @@ export default function LifestylePage() {
       {/* ── Results ───────────────────────────────────── */}
       {result && displayB && bRaw && (
         <div className="mt-8 space-y-6">
+          <div className="space-y-2 text-sm">
+            <p>{selectedCity && rentSource(selectedCity)}</p>
+            <p>{result.city.country === "US" ? "2026 single wage earner. Household size changes costs only. State and local taxes are approximate." : "Illustrative flat 30% tax assumption for international cities. Local tax law is not modeled."}</p>
+            {!bRaw.stateCovered && <p role="alert" className="font-semibold text-amber-700 dark:text-amber-400">State tax is unavailable. Take-home and savings exclude it and may be overstated.</p>}
+            <p>By default, half the surplus goes to savings. Set your discretionary spending below to change the split.</p>
+          </div>
           {/* Lifestyle tier hero */}
           <div className="flex flex-col items-center gap-4 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50/95 dark:bg-zinc-900/40 p-8 sm:flex-row sm:justify-between">
             <div>
@@ -917,12 +875,12 @@ export default function LifestylePage() {
                   border: `1px solid ${displayB.tierColor}50`,
                 }}
               >
-                {tierLabels[displayB.lifestyleTier] ?? displayB.lifestyleTier}
+                {!bRaw.stateCovered ? "Partial estimate" : tierLabels[displayB.lifestyleTier] ?? displayB.lifestyleTier}
               </span>
               <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 dark:text-white">
-                ${fmt(displayB.discretionary)}
+                ${fmt(displayB.shortfall || displayB.savingsCapacity)}
               </p>
-              <p className="text-xs text-slate-500 dark:text-zinc-500">discretionary/mo</p>
+              <p className="text-xs text-slate-500 dark:text-zinc-500">{displayB.shortfall ? "monthly shortfall" : "monthly savings"}</p>
             </div>
           </div>
 
@@ -1008,19 +966,32 @@ export default function LifestylePage() {
               Annual Tax Breakdown
             </h3>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <TaxCard label="Federal" amount={bRaw.federalTax} />
-              <TaxCard label="State" amount={bRaw.stateTax} />
+              <TaxCard label={result.city.country === "US" ? "Federal" : "Estimated tax"} amount={bRaw.federalTax} />
+              {bRaw.stateTax == null ? <p>State tax unavailable</p> : <TaxCard label="State" amount={bRaw.stateTax} />}
               <TaxCard label="Local" amount={bRaw.localTax} />
               <TaxCard label="FICA" amount={bRaw.fica} />
-              <TaxCard label="Total Tax" amount={bRaw.totalTax} highlight />
+              <TaxCard label={bRaw.stateCovered ? "Total Tax" : "Partial tax"} amount={bRaw.totalTax} highlight />
             </div>
           </div>
 
+          <section className="rounded-xl border p-5 dark:border-zinc-800">
+            <h3 className="mb-2 font-semibold">Compare another city at the same salary</h3>
+            <select aria-label="Comparison city" value={compareId} onChange={e=>setCompareId(e.target.value)}
+              className="w-full rounded-lg border bg-transparent p-2 dark:border-zinc-700">
+              <option value="">Choose a city</option>
+              {comparisonOptions.map(c=><option key={c.id} value={c.id}>{cityLabel(c)}</option>)}
+            </select>
+            {other && otherCity && <div className="mt-3 space-y-1 text-sm">
+              <p>After essentials, {otherCity.name} leaves <strong>${fmt(Math.abs(other.afterEssentials-displayB.afterEssentials))} {other.afterEssentials >= displayB.afterEssentials ? "more" : "less"} per month</strong> than your current plan.</p>
+              <p>Take-home ${fmt(other.monthlyNet)} · Rent ${fmt(other.rent)} · Other essentials ${fmt(other.totalEssentials-other.rent)} · Balance ${fmt(other.afterEssentials)}</p>
+              <p>{rentSource(otherCity)} {otherCity.country !== "US" ? "Assumes 30% tax." : !stateCovered(otherCity) ? "State tax unavailable and excluded." : "Uses estimated taxes."}</p>
+            </div>}
+          </section>
           {/* City comparisons */}
           {result.comparisons.length > 0 && (
             <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)] p-5">
               <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
-                Same income in other cities
+                Largest balances after essentials · {selectedCity?.country==="US" ? "US cities with HUD FY2026 benchmarks" : "same-country estimates"}
               </h3>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 {result.comparisons.map((c) => (
@@ -1033,9 +1004,9 @@ export default function LifestylePage() {
                       {c.country === "US" ? c.state : COUNTRY_NAMES[c.country] ?? c.country}
                     </p>
                     <p className="mt-3 font-mono text-lg font-semibold text-slate-900 dark:text-white">
-                      ${fmt(c.discretionary)}
+                      ${fmt(c.afterEssentials)}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">discretionary/mo</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">after essentials/mo</p>
                     <span
                       className="mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase"
                       style={{
@@ -1055,12 +1026,8 @@ export default function LifestylePage() {
 
       <footer className="mt-16 border-t border-slate-200 dark:border-zinc-800 pt-8 text-xs text-slate-600 dark:text-zinc-600">
         <p>
-          Estimates only — not financial advice. U.S. rents use HUD FY2026 Fair
-          Market Rents for metropolitan areas (regional benchmarks, not one
-          neighborhood). Additional cities marked in Numbeo rankings use cost-of-living
-          index–scaled rents (see each city&apos;s rent note). International rents are
-          approximate USD equivalents. Tax brackets from Tax Foundation 2026 (US);
-          international taxes use a simplified ~30% effective rate. Actual costs vary.
+          Estimates in USD. Rents are regional benchmarks or modeled amounts, not current listings. Costs vary by neighborhood.
+          See the <a className="underline" href="https://www.irs.gov/newsroom/working-families-tax-cuts-individuals-and-workers">2026 federal assumptions</a> and <a className="underline" href="https://www.huduser.gov/portal/datasets/fmr/fmr2026/FY2026_FMR_Schedule.pdf">HUD FY2026 rent schedule</a>.
         </p>
       </footer>
     </main>

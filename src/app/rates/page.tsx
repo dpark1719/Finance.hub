@@ -107,7 +107,7 @@ function CountryPanel({ country }: { country: CountryRates }) {
               </div>
               <div className="mt-1 flex justify-between gap-4">
                 <dt>Source</dt>
-                <dd className="text-slate-700 dark:text-zinc-300">{policyRate.isLive ? "Live (FRED)" : "Static fallback"}</dd>
+                <dd className="text-slate-700 dark:text-zinc-300">{policyRate.isLive ? "FRED · "+policyRate.history.at(-1)?.date : "Static example"}</dd>
               </div>
             </dl>
           </div>
@@ -205,7 +205,7 @@ export default function RatesPage() {
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
           Central bank policy rates and government bond yields —{" "}
-          {data?.live ? "live from FRED" : "static fallback (FRED unavailable)"}, updated daily. Use for context on
+          {data?.live ? "FRED observations" : "see each series for source and fallback status"}, updated daily. Use for context on
           policy stance and yield curve anchors, not trading signals.
         </p>
       </header>

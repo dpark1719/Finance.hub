@@ -134,7 +134,7 @@ export function FireCalculator(props: FireState) {
           </div>
           <div className="flex justify-between gap-4">
             <dt className="text-slate-600 dark:text-zinc-400">Projected portfolio at FIRE</dt>
-            <dd className="font-mono text-emerald-700 dark:text-emerald-400">${formatMoney(fire.projectedAtFire)}</dd>
+            <dd className="font-mono text-emerald-700 dark:text-emerald-400">{fire.months===null ? "Unreachable" : "$"+formatMoney(fire.projectedAtFire)}</dd>
           </div>
         </dl>
 

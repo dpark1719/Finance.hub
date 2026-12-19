@@ -1,50 +1,42 @@
 import { unstable_cache } from "next/cache";
-import { searchListings, type ListingSearchParams } from "@/lib/marketcheck";
-import type { FuelType } from "@/lib/car-data";
+import { parseSearch, searchListings } from "@/lib/marketcheck";
 import { NextRequest, NextResponse } from "next/server";
 
-const FUEL_VALUES: FuelType[] = ["gas", "hybrid", "electric"];
-
-function parseParams(req: NextRequest): ListingSearchParams | null {
-  const sp = req.nextUrl.searchParams;
-  const make = sp.get("make")?.trim();
-  const model = sp.get("model")?.trim();
-  const yearMin = Number(sp.get("yearMin"));
-  const yearMax = Number(sp.get("yearMax"));
-  const zip = sp.get("zip")?.trim();
-  const priceMin = Number(sp.get("priceMin"));
-  const priceMax = Number(sp.get("priceMax"));
-  const fuelRaw = sp.get("fuel") ?? "gas";
-  const fuel = FUEL_VALUES.includes(fuelRaw as FuelType) ? (fuelRaw as FuelType) : "gas";
-
-  if (!make || !model || !zip || !Number.isFinite(yearMin) || !Number.isFinite(yearMax)) {
-    return null;
-  }
-  return {
-    make,
-    model,
-    yearMin,
-    yearMax,
-    zip,
-    priceMin: Number.isFinite(priceMin) ? priceMin : 0,
-    priceMax: Number.isFinite(priceMax) ? priceMax : 200_000,
-    fuel,
-  };
-}
-
-/** Cached per query-shape for an hour — free-tier request volume is limited, so
- * results shouldn't be re-queried on every filter tweak (REVIEW.md's fallback plan). */
-const getCachedListings = unstable_cache(
-  async (params: ListingSearchParams) => searchListings(params),
-  ["car-listings-v1"],
-  { revalidate: 3600 },
-);
-
+// Only successful reads are cached. Enforce age even during background revalidation.
+const cached = unstable_cache(searchListings, ["inventory-v2"], {
+  revalidate: 900,
+});
 export async function GET(req: NextRequest) {
-  const params = parseParams(req);
-  if (!params) {
-    return NextResponse.json({ ok: false, reason: "error", error: "Missing required params" }, { status: 400 });
+  const query = parseSearch(req.nextUrl.searchParams);
+  if (!query)
+    return NextResponse.json(
+      { error: "Check ZIP, model, years, mileage and price limits." },
+      { status: 400 },
+    );
+  try {
+    const data = await cached(query);
+    if (Date.now() - Date.parse(data.checkedAt) > 16 * 60000)
+      throw Error("unavailable");
+    return NextResponse.json(
+      {
+        ...data,
+        listings: data.listings.filter(
+          (x) => Date.now() - Date.parse(x.seen) <= 72 * 3600000,
+        ),
+      },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : "";
+    const error =
+      reason === "not_configured"
+        ? "Dealer inventory is not enabled. Use the marketplace links below."
+        : reason === "rate_limited"
+          ? "Dealer search limit reached. Try later."
+          : "Fresh listings unavailable. Retry or use the marketplace links.";
+    return NextResponse.json(
+      { error },
+      { status: reason === "rate_limited" ? 429 : 503 },
+    );
   }
-  const result = await getCachedListings(params);
-  return NextResponse.json(result);
 }

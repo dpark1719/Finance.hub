@@ -117,22 +117,11 @@ export function monthsToFire(
   if (target <= 0) return 0;
   if (pv >= target) return 0;
   const r = annualPct / 100 / 12;
-  if (pmt <= 0 && pv < target) return null;
-  if (pmt <= 0) {
-    if (r <= 0) return null;
-    const u = target / pv;
-    if (u < 1) return 0;
-    return Math.ceil(Math.log(u) / Math.log(1 + r));
-  }
-  if (r === 0) {
-    const months = (target - pv) / pmt;
-    return months <= 0 ? 0 : Math.ceil(months);
-  }
-  const coef = pv + pmt / r;
-  const u = (target + pmt / r) / coef;
-  if (u <= 1) return 0;
-  const months = Math.log(u) / Math.log(1 + r);
-  return Math.ceil(months);
+  if (![pv,pmt,r,target].every(Number.isFinite) || pv<0 || pmt<0 || r<=-1) return null;
+  if (r===0) return pmt>0 ? Math.ceil((target-pv)/pmt) : null;
+  if (pv*r+pmt<=0 || target*r+pmt<=0) return null;
+  const months = Math.log((target*r+pmt)/(pv*r+pmt))/Math.log1p(r);
+  return Number.isFinite(months) ? Math.ceil(months) : null;
 }
 
 export function fvAfterMonths(
@@ -162,7 +151,7 @@ export function simulateDebt(
   debts: DebtRowNumeric[],
   strategy: "avalanche" | "snowball",
   extraMonthly: number,
-): { months: number; totalInterestPaid: number } {
+): { months: number; totalInterestPaid: number; paidOff:boolean } {
   const state = debts.map((d) => ({
     id: d.id,
     balance: Math.max(0, d.balance),
@@ -170,12 +159,14 @@ export function simulateDebt(
     minPayment: Math.max(0, d.minPayment),
   }));
 
+  const budget = state.reduce((total,d)=>total+(d.balance>0 ? d.minPayment:0),Math.max(0,extraMonthly));
   let totalInterestPaid = 0;
   let months = 0;
   const maxMonths = 600;
 
   while (state.some((d) => d.balance > 0.01) && months < maxMonths) {
     months++;
+    let extra=budget;
 
     for (const d of state) {
       if (d.balance <= 0) continue;
@@ -187,10 +178,11 @@ export function simulateDebt(
     for (const d of state) {
       if (d.balance <= 0) continue;
       const pay = Math.min(d.minPayment, d.balance);
+      extra -= pay;
       d.balance -= pay;
     }
 
-    let extra = Math.max(0, extraMonthly);
+
     const active = state.filter((d) => d.balance > 0.01);
     const order =
       strategy === "avalanche"
@@ -207,5 +199,5 @@ export function simulateDebt(
     }
   }
 
-  return { months, totalInterestPaid };
+  return { months, totalInterestPaid, paidOff:state.every(d=>d.balance<=0.01) };
 }

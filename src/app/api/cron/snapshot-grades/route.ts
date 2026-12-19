@@ -55,12 +55,13 @@ export async function GET(req: NextRequest) {
   }
 
   type Row = { symbol: string; watchlists: { user_id: string } | { user_id: string }[] };
-  const pairs = (rows as unknown as Row[]).flatMap((r) => {
+  const rawPairs = (rows as unknown as Row[]).flatMap((r) => {
     const wl = Array.isArray(r.watchlists) ? r.watchlists[0] : r.watchlists;
     if (!wl?.user_id) return [];
     return [{ symbol: r.symbol.trim().toUpperCase(), userId: wl.user_id }];
   });
 
+  const pairs = [...new Map(rawPairs.map(p=>[p.userId+":"+p.symbol,p])).values()];
   const uniqueSymbols = [...new Set(pairs.map((p) => p.symbol))];
 
   const reports = await poolMap(uniqueSymbols, CONCURRENCY, async (symbol) => {
@@ -93,6 +94,7 @@ export async function GET(req: NextRequest) {
     ];
   });
 
+  if (pairs.length && !snapshotRows.length) return NextResponse.json({ok:false,error:"No reports available"},{status:502});
   if (snapshotRows.length === 0) {
     return NextResponse.json({ ok: true, symbolsProcessed: 0, snapshotsWritten: 0 });
   }

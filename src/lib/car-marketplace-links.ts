@@ -123,11 +123,11 @@ export function listingPriceSearchBand(
   priceMax: number,
   tierMax: number,
 ): { min: number; max: number } {
-  const cap = Math.max(5000, Math.round(tierMax / 500) * 500);
+  const cap = Math.max(0, Math.floor(tierMax));
   const spread = Math.max(350, Math.round(priceMin * 0.08));
-  const min = Math.max(500, priceMin - spread);
+  const min = Math.min(Math.max(0,cap-1), Math.max(500, priceMin - spread));
   let max = Math.min(cap, Math.max(priceMax, priceMin) + spread);
-  if (max <= min) max = min + 400;
+  if (max <= min) max = cap;
   return { min, max };
 }
 

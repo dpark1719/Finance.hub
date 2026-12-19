@@ -21,12 +21,12 @@ export async function GET(req: NextRequest) {
     .select("snapshot_date, composite_score, composite_grade, last_price, metrics")
     .eq("user_id", user.id)
     .eq("symbol", symbol)
-    .order("snapshot_date", { ascending: true })
+    .order("snapshot_date", { ascending: false })
     .limit(365);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ symbol, snapshots: data ?? [] });
+  return NextResponse.json({ symbol, snapshots: (data ?? []).reverse() });
 }

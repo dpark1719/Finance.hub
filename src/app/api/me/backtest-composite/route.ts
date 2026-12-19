@@ -75,6 +75,7 @@ export async function GET(req: NextRequest) {
         const t = Date.parse(candidate.snapshot_date);
         if (t < targetTime) continue;
         const diff = t - targetTime;
+        if (diff > 5 * DAY_MS) break;
         if (diff < bestDiff) {
           bestDiff = diff;
           best = candidate;

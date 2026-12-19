@@ -162,7 +162,7 @@ export function IndexTopUpsidePanel(props: {
           Consensus vs. price — leaders &amp; laggards
         </h2>
         <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-500">
-          Top 10 imputed upside (street mean target above spot) and top 10 projected downside (mean target below spot).{" "}
+          The ten largest gaps above and below spot using analyst mean targets.{" "}
           {payload?.periodLabel ? (
             <span className="text-zinc-600 dark:text-zinc-600">{payload.periodLabel}.</span>
           ) : null}

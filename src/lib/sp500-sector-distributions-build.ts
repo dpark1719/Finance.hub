@@ -57,15 +57,14 @@ async function fetchOneSymbol(symbol: string): Promise<SymbolMetrics> {
     const pe = num(bag, ["peTTM"]);
     const peg = num(bag, ["pegRatioTTM", "pegTTM"]);
     const de = num(bag, ["debtEquityTTM", "longTermDebt/equityQuarterly"]);
-    let roe = num(bag, ["roeTTM"]);
-    if (roe != null && roe <= 2) roe = roe * 100;
+    const roe = num(bag, ["roeTTM"]);
     const operatingMargin = num(bag, ["operatingMarginTTM"]);
     const evEbitda = num(bag, ["evEbitdaTTM"]);
     const totalDebt = num(bag, ["totalDebtRaw"]);
     const totalCash = num(bag, ["totalCashRaw"]);
     const ebitda = num(bag, ["ebitdaRaw"]);
     const netDebtEbitda =
-      totalDebt != null && totalCash != null && ebitda != null && ebitda !== 0
+      totalDebt != null && totalCash != null && ebitda != null && ebitda > 0
         ? (totalDebt - totalCash) / ebitda
         : null;
     return { symbol, sector: gics?.sector ?? null, pe, peg, de, roe, operatingMargin, evEbitda, netDebtEbitda };

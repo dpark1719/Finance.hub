@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
  * Revalidate often; Gamma API is free. Keeps edge/server from hammering origin every millisecond.
  * Clients poll + use cache: no-store so browsers don’t stick on stale JSON.
  */
-export const revalidate = 12;
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
@@ -14,7 +14,7 @@ export async function GET() {
       { markets, fetchedAt: new Date().toISOString() },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=12, stale-while-revalidate=30",
+          "Cache-Control": "private, no-store",
         },
       },
     );

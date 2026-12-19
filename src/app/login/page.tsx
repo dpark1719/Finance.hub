@@ -108,12 +108,7 @@ function LoginForm() {
     return (
       <main className="mx-auto max-w-md px-4 py-16">
         <p className="text-sm text-slate-600 dark:text-zinc-400">
-          Supabase environment variables are not set. Add{" "}
-          <code className="rounded bg-slate-200 px-1 dark:bg-zinc-800">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-          <code className="rounded bg-slate-200 px-1 dark:bg-zinc-800">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{" "}
-          to <code className="rounded bg-slate-200 px-1 dark:bg-zinc-800">.env.local</code>, run the SQL migration
-          in <code className="rounded bg-slate-200 px-1 dark:bg-zinc-800">supabase/migrations</code>, then restart
-          the dev server.
+          Accounts are unavailable on this installation. You can explore the tools as a guest. Changes will not sync.
         </p>
         <Link href="/" className="mt-6 inline-block text-sm font-medium text-blue-600 dark:text-blue-400">
           ← Home

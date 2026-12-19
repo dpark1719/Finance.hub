@@ -4,23 +4,10 @@ import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
 import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-type CreditCard = {
-  id: number;
-  name: string;
-  issuer: string;
-  network: string;
-  bonusValue: number;
-  bonusDescription: string;
-  annualFee: number | null;
-  spendRequirement: string;
-  spendTimeframe: string;
-  isBusinessCard: boolean;
-  cashbackOrTravel: "cashback" | "travel" | "mixed" | "unknown";
-};
-
+import { netBonus, type CreditCardDto as CreditCard } from "@/lib/card-offers";
 type BizFilter = "all" | "personal" | "business";
 type RewardFilter = "all" | "travel" | "cashback";
-type SortKey = "value" | "fee" | "spend";
+type SortKey = "net" | "value" | "fee" | "spend";
 
 function issuerChipClass(issuer: string): string {
   const i = issuer.toLowerCase();
@@ -51,22 +38,22 @@ export default function CreditCardsPage() {
   const [error, setError] = useState<string | null>(null);
   const { user, ready, configured } = useSupabaseUser();
   const [savedCardIds, setSavedCardIds] = useState<Set<string>>(new Set());
-  const [savingsIdsMirror, setSavingsIdsMirror] = useState<string[]>([]);
-  const savingsIdsRef = useRef<string[]>([]);
+  const [sourceDate, setSourceDate] = useState("");
+  const [checked, setChecked] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const [saveError, setSaveError] = useState(false);
   const bookmarksReady = useRef(false);
-
-  useEffect(() => {
-    savingsIdsRef.current = savingsIdsMirror;
-  }, [savingsIdsMirror]);
 
   const persistBookmarks = useMemo(
     () =>
-      debounce((savingsIds: string[], cardIds: string[]) => {
+      debounce((cardIds: string[]) => {
         void fetch("/api/me/bookmarks", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ savingsIds, cardIds }),
-        }).catch(() => {});
+          body: JSON.stringify({ cardIds }),
+        })
+          .then((r) => setSaveError(!r.ok))
+          .catch(() => setSaveError(true));
       }, 550),
     [],
   );
@@ -81,7 +68,10 @@ export default function CreditCardsPage() {
       .then((r) => r.json())
       .then((d: { savingsIds?: string[]; cardIds?: string[] }) => {
         if (cancelled) return;
-        setSavingsIdsMirror(d.savingsIds ?? []);
+        if (!Array.isArray(d.cardIds)) {
+          setSaveError(true);
+          return;
+        }
         setSavedCardIds(new Set(d.cardIds ?? []));
         bookmarksReady.current = true;
       });
@@ -91,14 +81,14 @@ export default function CreditCardsPage() {
   }, [ready, user, configured]);
 
   const toggleSavedCard = useCallback(
-    (id: number) => {
+    (id: string) => {
       const sid = String(id);
       setSavedCardIds((prev) => {
         const next = new Set(prev);
         if (next.has(sid)) next.delete(sid);
         else next.add(sid);
         if (bookmarksReady.current && user && configured) {
-          persistBookmarks(savingsIdsRef.current, [...next]);
+          persistBookmarks([...next]);
         }
         return next;
       });
@@ -109,9 +99,13 @@ export default function CreditCardsPage() {
   const [q, setQ] = useState("");
   const [biz, setBiz] = useState<BizFilter>("all");
   const [reward, setReward] = useState<RewardFilter>("all");
-  const [sort, setSort] = useState<SortKey>("value");
-  const [maxFee, setMaxFee] = useState<"any" | "0" | "100" | "250" | "500">("any");
-  const [maxSpend, setMaxSpend] = useState<"any" | "1000" | "3000" | "5000" | "10000">("any");
+  const [sort, setSort] = useState<SortKey>("net");
+  const [maxFee, setMaxFee] = useState<"any" | "0" | "100" | "250" | "500">(
+    "any",
+  );
+  const [maxSpend, setMaxSpend] = useState<
+    "any" | "1000" | "3000" | "5000" | "10000"
+  >("any");
 
   useEffect(() => {
     let cancelled = false;
@@ -123,11 +117,15 @@ export default function CreditCardsPage() {
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
           throw new Error(
-            typeof body.error === "string" ? body.error : "Request failed"
+            typeof body.error === "string" ? body.error : "Request failed",
           );
         }
         const data: CreditCard[] = await res.json();
-        if (!cancelled) setCards(data);
+        if (!cancelled) {
+          setCards(data);
+          setSourceDate(res.headers.get("X-Source-Date") ?? "unknown");
+          setChecked(res.headers.get("X-Checked-At") ?? "");
+        }
       } catch (e) {
         if (!cancelled)
           setError(e instanceof Error ? e.message : "Something went wrong");
@@ -138,10 +136,26 @@ export default function CreditCardsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refresh]);
 
+  useEffect(() => {
+    function update() {
+      if (!document.hidden) setRefresh((r) => r + 1);
+    }
+    const timer = setInterval(update, 30 * 60 * 1000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+  const outdated =
+    !Number.isFinite(Date.parse(sourceDate)) ||
+    Date.now() - Date.parse(sourceDate) > 30 * 86400000;
+  const today = new Date().toISOString().slice(0, 10);
   const filtered = useMemo(() => {
     const list = cards.filter((c) => {
+      if (c.expires && c.expires < today) return false;
       if (q.trim()) {
         const qq = q.trim().toLowerCase();
         if (
@@ -160,12 +174,12 @@ export default function CreditCardsPage() {
         if (c.cashbackOrTravel === "travel") return false;
         if (c.cashbackOrTravel === "unknown") return false;
       }
-      if (maxFee !== "any") {
+      if (!outdated && maxFee !== "any") {
         const limit = Number(maxFee);
         const fee = c.annualFee ?? Infinity;
         if (fee > limit) return false;
       }
-      if (maxSpend !== "any") {
+      if (!outdated && maxSpend !== "any") {
         const limit = Number(maxSpend);
         const spend = parseSpendNumber(c.spendRequirement);
         if (spend > limit) return false;
@@ -175,16 +189,24 @@ export default function CreditCardsPage() {
 
     const copy = [...list];
     copy.sort((a, b) => {
+      if (outdated) return a.name.localeCompare(b.name);
+      if (Boolean(a.linkOnly) !== Boolean(b.linkOnly))
+        return a.linkOnly ? 1 : -1;
+      if (sort === "net")
+        return (netBonus(b) ?? -Infinity) - (netBonus(a) ?? -Infinity);
       if (sort === "value") return b.bonusValue - a.bonusValue;
       if (sort === "fee") {
         const af = (x: CreditCard) =>
           x.annualFee === null ? Number.POSITIVE_INFINITY : x.annualFee;
         return af(a) - af(b);
       }
-      return parseSpendNumber(a.spendRequirement) - parseSpendNumber(b.spendRequirement);
+      return (
+        parseSpendNumber(a.spendRequirement) -
+        parseSpendNumber(b.spendRequirement)
+      );
     });
     return copy;
-  }, [cards, q, biz, reward, sort, maxFee, maxSpend]);
+  }, [cards, q, biz, reward, sort, maxFee, maxSpend, today, outdated]);
 
   return (
     <main className="mx-auto min-w-0 max-w-6xl px-4 py-10 sm:px-6">
@@ -197,6 +219,40 @@ export default function CreditCardsPage() {
           place—filter by personal or business cards and how you prefer to earn
           rewards.
         </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+          <a
+            href="https://github.com/andenacitelli/credit-card-bonuses-api"
+            className="underline"
+          >
+            Community feed
+          </a>
+          {checked && (
+            <span>
+              Checked {new Date(checked).toLocaleString()} · Feed revision{" "}
+              {sourceDate.slice(0, 10)}
+            </span>
+          )}
+          <button
+            className="rounded-lg border px-3 py-2"
+            disabled={loading}
+            onClick={() => setRefresh((r) => r + 1)}
+          >
+            Refresh offers
+          </button>
+        </div>
+        <p className="mt-2 text-xs">
+          Community estimates can differ from issuer offers. The default sort
+          deducts the first-year fee and excludes extra credits. Point values
+          depend on redemption. For Chase, Amex and programs without a specific
+          assumption we use 1¢ each.
+        </p>
+        {saveError && <p role="alert">Bookmarks could not sync. Try again.</p>}
+        {checked && outdated && (
+          <p role="alert" className="mt-3 font-semibold">
+            This feed is over 30 days old or undated. Only issuer links are
+            available until the source refreshes.
+          </p>
+        )}
         {user && configured && (
           <p className="mt-2 text-xs text-slate-500 dark:text-zinc-500">
             Star cards while signed in to save them to your profile.
@@ -278,6 +334,7 @@ export default function CreditCardsPage() {
                 Max Annual Fee
               </label>
               <select
+                disabled={outdated}
                 value={maxFee}
                 onChange={(e) => setMaxFee(e.target.value as typeof maxFee)}
                 className="rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-950/80 px-3 py-2 text-sm text-slate-800 dark:text-zinc-100 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:focus:ring-zinc-500"
@@ -294,6 +351,7 @@ export default function CreditCardsPage() {
                 Max Min Spend
               </label>
               <select
+                disabled={outdated}
                 value={maxSpend}
                 onChange={(e) => setMaxSpend(e.target.value as typeof maxSpend)}
                 className="rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-950/80 px-3 py-2 text-sm text-slate-800 dark:text-zinc-100 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:focus:ring-zinc-500"
@@ -310,11 +368,13 @@ export default function CreditCardsPage() {
                 Sort
               </label>
               <select
+                disabled={outdated}
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortKey)}
                 className="rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-950/80 px-3 py-2 text-sm text-slate-800 dark:text-zinc-100 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:focus:ring-zinc-500"
               >
-                <option value="value">Best Value</option>
+                <option value="net">Bonus less first-year fee</option>
+                <option value="value">Gross bonus estimate</option>
                 <option value="fee">Lowest Fee</option>
                 <option value="spend">Lowest Spend</option>
               </select>
@@ -324,16 +384,29 @@ export default function CreditCardsPage() {
       </section>
 
       {loading && (
-        <p className="text-sm text-slate-500 dark:text-zinc-500">Loading credit card offers…</p>
+        <p className="text-sm text-slate-500 dark:text-zinc-500">
+          Loading credit card offers…
+        </p>
       )}
-      {error && !loading && (
-        <p className="text-sm text-red-400">{error}</p>
-      )}
+      {error && !loading && <p className="text-sm text-red-400">{error}</p>}
 
+      {!loading && !error && (
+        <p role="status" className="mb-4 text-sm">
+          {filtered.length
+            ? filtered.length + " cards"
+            : "No cards match. Try removing a filter."}
+          {!!filtered.length &&
+            !outdated &&
+            " · " +
+              filtered.filter((c) => c.linkOnly).length +
+              " issuer-only links"}
+        </p>
+      )}
       {!loading && !error && (
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((c) => {
-            const noFee = c.annualFee === 0;
+            const net = netBonus(c);
+            const noFee = !outdated && c.annualFee === 0;
             return (
               <li
                 key={c.id}
@@ -350,7 +423,11 @@ export default function CreditCardsPage() {
                           ? "text-amber-400"
                           : "text-slate-400 dark:text-zinc-600"
                       }`}
-                      aria-label={savedCardIds.has(String(c.id)) ? "Remove from saved" : "Save card"}
+                      aria-label={
+                        savedCardIds.has(String(c.id))
+                          ? "Remove from saved"
+                          : "Save card"
+                      }
                       title={savedCardIds.has(String(c.id)) ? "Saved" : "Save"}
                     >
                       {savedCardIds.has(String(c.id)) ? "★" : "☆"}
@@ -370,35 +447,84 @@ export default function CreditCardsPage() {
                 <h2 className="text-lg font-semibold leading-snug text-slate-900 dark:text-white">
                   {c.name}
                 </h2>
-                <p className="mt-3 text-3xl font-bold tabular-nums text-emerald-400">
-                  ${c.bonusValue.toLocaleString("en-US", { maximumFractionDigits: 0 })}
-                  <span className="ml-1 text-sm font-normal text-slate-500 dark:text-zinc-500">
-                    est. value
-                  </span>
-                </p>
-                <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-                  {c.bonusDescription}
-                </p>
-                <dl className="mt-4 space-y-2 border-t border-slate-200 dark:border-zinc-800 pt-4 text-sm">
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-slate-500 dark:text-zinc-500">Annual fee</dt>
-                    <dd className="text-right text-slate-800 dark:text-zinc-200">
-                      {c.annualFee === null
-                        ? "—"
-                        : `$${c.annualFee.toLocaleString("en-US")}`}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-slate-500 dark:text-zinc-500">Spend requirement</dt>
-                    <dd className="text-right text-slate-800 dark:text-zinc-200">{c.spendRequirement}</dd>
-                  </div>
-                  {c.spendTimeframe !== "—" && (
-                    <div className="flex justify-between gap-2">
-                      <dt className="text-slate-500 dark:text-zinc-500">Timeframe</dt>
-                      <dd className="text-right text-slate-800 dark:text-zinc-200">{c.spendTimeframe}</dd>
-                    </div>
-                  )}
-                </dl>
+                {!outdated && c.linkOnly && (
+                  <p className="mt-3 text-sm">{c.linkOnly}</p>
+                )}
+                {!outdated && !c.linkOnly && (
+                  <>
+                    <p className="mt-3 text-3xl font-bold tabular-nums text-emerald-400">
+                      {c.bonusValue > 0
+                        ? "$" +
+                          c.bonusValue.toLocaleString("en-US", {
+                            maximumFractionDigits: 0,
+                          })
+                        : "Non-cash bonus"}{" "}
+                      <span className="ml-1 text-sm font-normal text-slate-500 dark:text-zinc-500">
+                        {c.bonusValue > 0 &&
+                          (c.pointValue
+                            ? "at " + c.pointValue + "¢/pt"
+                            : "face value")}
+                      </span>
+                    </p>
+                    <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
+                      {c.bonusDescription}
+                      {net != null && (
+                        <strong className="mt-2 block">
+                          {net.toLocaleString("en-US", {
+                            style: "currency",
+                            currency: "USD",
+                            maximumFractionDigits: 0,
+                          })}{" "}
+                          after first-year fee
+                        </strong>
+                      )}
+                    </p>
+                    <dl className="mt-4 space-y-2 border-t border-slate-200 dark:border-zinc-800 pt-4 text-sm">
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-slate-500 dark:text-zinc-500">
+                          Annual fee
+                        </dt>
+                        <dd className="text-right text-slate-800 dark:text-zinc-200">
+                          {c.annualFee === null
+                            ? "—"
+                            : `$${c.annualFee.toLocaleString("en-US")}`}
+                          {c.feeWaived ? " · first year waived" : ""}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-slate-500 dark:text-zinc-500">
+                          Spend requirement
+                        </dt>
+                        <dd className="text-right text-slate-800 dark:text-zinc-200">
+                          {c.spendRequirement}
+                        </dd>
+                      </div>
+                      {c.spendTimeframe !== "—" && (
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-slate-500 dark:text-zinc-500">
+                            Timeframe
+                          </dt>
+                          <dd className="text-right text-slate-800 dark:text-zinc-200">
+                            {c.spendTimeframe}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                    <p className="mt-3 text-xs">
+                      {c.expires
+                        ? "Listed through " + c.expires
+                        : "Undated offer · verify with issuer"}
+                    </p>
+                  </>
+                )}
+                <a
+                  href={c.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 text-sm font-semibold text-blue-700 underline dark:text-blue-300"
+                >
+                  Check issuer terms ↗
+                </a>
                 <div className="mt-4">
                   <span className="inline-flex rounded-md border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900/50 px-2 py-1 text-xs font-medium text-slate-700 dark:text-zinc-300">
                     {c.network}
@@ -411,7 +537,9 @@ export default function CreditCardsPage() {
       )}
 
       {!loading && !error && filtered.length === 0 && (
-        <p className="text-sm text-slate-500 dark:text-zinc-500">No cards match your filters.</p>
+        <p className="text-sm text-slate-500 dark:text-zinc-500">
+          No cards match your filters.
+        </p>
       )}
     </main>
   );

@@ -60,8 +60,8 @@ describe("monthsToFire", () => {
     expect(monthsToFire(100000, 1000, 7, 50000)).toBe(0);
   });
 
-  it("returns null when contributions are non-positive and short of target", () => {
-    expect(monthsToFire(1000, 0, 7, 1_000_000)).toBeNull();
+  it("allows existing capital to grow without contributions", () => {
+    expect(monthsToFire(1000000, 0, 7, 1250000)).toBe(39);
   });
 
   it("returns a positive month count for a realistic scenario", () => {

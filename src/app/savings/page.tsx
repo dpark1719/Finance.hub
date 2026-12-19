@@ -66,21 +66,14 @@ export default function SavingsPage() {
   const [err, setErr] = useState<string | null>(null);
   const { user, ready, configured } = useSupabaseUser();
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
-  const [cardIdsMirror, setCardIdsMirror] = useState<string[]>([]);
-  const cardIdsRef = useRef<string[]>([]);
   const bookmarksReady = useRef(false);
-
-  useEffect(() => {
-    cardIdsRef.current = cardIdsMirror;
-  }, [cardIdsMirror]);
-
   const persistSavingsBookmarks = useMemo(
     () =>
-      debounce((savingsIds: string[], cardIds: string[]) => {
+      debounce((savingsIds: string[]) => {
         void fetch("/api/me/bookmarks", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ savingsIds, cardIds }),
+          body: JSON.stringify({ savingsIds }),
         }).catch(() => {});
       }, 550),
     [],
@@ -97,7 +90,7 @@ export default function SavingsPage() {
       .then((d: { savingsIds?: string[]; cardIds?: string[] }) => {
         if (cancelled) return;
         setSavedIds(new Set(d.savingsIds ?? []));
-        setCardIdsMirror(d.cardIds ?? []);
+
         bookmarksReady.current = true;
       });
     return () => {
@@ -112,7 +105,7 @@ export default function SavingsPage() {
         if (next.has(accountId)) next.delete(accountId);
         else next.add(accountId);
         if (bookmarksReady.current && user && configured) {
-          persistSavingsBookmarks([...next], cardIdsRef.current);
+          persistSavingsBookmarks([...next]);
         }
         return next;
       });
@@ -153,7 +146,7 @@ export default function SavingsPage() {
         if (cancelled || !data) return;
         const us = Array.isArray(data.countries) ? data.countries.find((c: { id: string }) => c.id === "us") : null;
         if (us?.policyRate?.current != null) {
-          setFedRate({ value: us.policyRate.current, live: Boolean(data.live) });
+          setFedRate({ value: us.policyRate.current, live: Boolean(us.policyRate.isLive) });
         }
       } catch {
         /* leave fedRate null — banner just omits it */
@@ -195,7 +188,7 @@ export default function SavingsPage() {
           className="mt-2 text-3xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-4xl"
           style={{ fontFamily: "var(--font-dm-sans), system-ui" }}
         >
-          Best Savings Accounts
+          Savings account examples
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
           Compare high-yield savings accounts (HYSA) by APY, fees, and FDIC
@@ -204,8 +197,7 @@ export default function SavingsPage() {
         </p>
         {asOf && (
           <p className="mt-2 text-xs text-slate-500 dark:text-zinc-500">
-            Rates as of {asOf} — no free live APY feed exists for this data; the list is
-            hand-updated periodically, not fetched in real time.
+            Snapshot dated {asOf}. Check each provider for current APY and eligibility.
           </p>
         )}
         {user && configured && (

@@ -41,9 +41,9 @@ export function FearGreedWidget() {
 
   return (
     <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/90 dark:bg-zinc-950/40 p-5">
-      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Fear &amp; Greed</h3>
+      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Crypto Fear &amp; Greed</h3>
       <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
-        Market-wide sentiment — same reading for every ticker, so it lives here rather than on each stock&apos;s card.
+        Bitcoin sentiment from Alternative.me. Excluded from equity ratings.
       </p>
       <div className="mt-3 flex items-baseline gap-2">
         <span className={`font-mono text-3xl font-semibold ${zoneColor}`}>

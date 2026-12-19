@@ -1,5 +1,11 @@
+import { HUD_RENTS } from "@/lib/hud-rents";
 import { NextRequest, NextResponse } from "next/server";
-import { computeBudget, findLifestyleCityById, LIFESTYLE_CORE_CITIES } from "@/lib/lifestyle-data";
+import {
+  computeBudget,
+  findLifestyleCityById,
+  CITIES,
+  stateCovered,
+} from "@/lib/lifestyle-data";
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
@@ -8,25 +14,39 @@ export async function GET(req: NextRequest) {
   const householdRaw = sp.get("household");
 
   if (!cityId || !incomeRaw) {
-    return NextResponse.json({ error: "city and income are required" }, { status: 400 });
+    return NextResponse.json(
+      { error: "city and income are required" },
+      { status: 400 },
+    );
   }
 
   const city = findLifestyleCityById(cityId);
   if (!city) {
-    return NextResponse.json({ error: `Unknown city: ${cityId}` }, { status: 400 });
+    return NextResponse.json(
+      { error: `Unknown city: ${cityId}` },
+      { status: 400 },
+    );
   }
 
-  const income = parseInt(incomeRaw, 10);
-  if (!Number.isFinite(income) || income <= 0) {
+  const income = Number(incomeRaw);
+  if (!Number.isFinite(income) || income <= 0 || income > 100000000) {
     return NextResponse.json({ error: "Invalid income" }, { status: 400 });
   }
 
-  const household = Math.max(1, Math.min(6, parseInt(householdRaw ?? "1", 10) || 1));
+  const household = Math.max(
+    1,
+    Math.min(6, parseInt(householdRaw ?? "1", 10) || 1),
+  );
 
   const budget = computeBudget(city, income, household);
 
-  const allOthers = LIFESTYLE_CORE_CITIES
-    .filter((c) => c.id !== cityId)
+  const comparisons = CITIES.filter(
+    (c) =>
+      c.id !== city.id &&
+      c.country === city.country &&
+      stateCovered(c) &&
+      (city.country !== "US" || HUD_RENTS[c.id]),
+  )
     .map((c) => {
       const b = computeBudget(c, income, household);
       return {
@@ -34,32 +54,33 @@ export async function GET(req: NextRequest) {
         name: c.name,
         state: c.state,
         country: c.country,
-        monthlyNet: Math.round(b.monthlyNet),
+        monthlyNet: b.monthlyNet,
         rent: b.rent,
-        discretionary: Math.round(b.discretionary),
+        discretionary: b.discretionary,
+        afterEssentials: b.afterEssentials,
         lifestyleTier: b.lifestyleTier,
         tierColor: b.tierColor,
       };
-    });
-
-  const sameRegion = allOthers.filter((c) => c.country === city.country);
-  const otherRegion = allOthers.filter((c) => c.country !== city.country);
-  sameRegion.sort((a, b) => b.discretionary - a.discretionary);
-  otherRegion.sort((a, b) => b.discretionary - a.discretionary);
-
-  const comparisons = [
-    ...sameRegion.slice(0, 5),
-    ...otherRegion.slice(0, 5),
-  ].sort((a, b) => b.discretionary - a.discretionary).slice(0, 10);
+    })
+    .sort((a, b) => b.afterEssentials - a.afterEssentials)
+    .slice(0, 5);
 
   return NextResponse.json({
-    city: { id: city.id, name: city.name, state: city.state, country: city.country },
+    city: {
+      id: city.id,
+      name: city.name,
+      state: city.state,
+      country: city.country,
+    },
     income,
     household,
     budget: {
+      stateCovered: stateCovered(city),
+      shortfall: budget.shortfall,
+      afterEssentials: budget.afterEssentials,
       grossIncome: budget.taxes.grossIncome,
       federalTax: Math.round(budget.taxes.federalTax),
-      stateTax: Math.round(budget.taxes.stateTax),
+      stateTax: stateCovered(city) ? Math.round(budget.taxes.stateTax) : null,
       localTax: Math.round(budget.taxes.localTax),
       fica: Math.round(budget.taxes.fica),
       totalTax: Math.round(budget.taxes.totalTax),

@@ -772,11 +772,10 @@ export async function fetchYahooFinnhubFallback(
   const fwdPe = yahooRaw(stats?.forwardPE);
   if (fwdPe != null) metricBag.forwardPeRatio = fwdPe;
   const roe = yahooRaw(finData?.returnOnEquity);
-  if (roe != null) metricBag.roeTTM = roe;
+  if (roe != null) metricBag.roeTTM = roe * 100; // decimal to percentage points
   const dte = yahooRaw(finData?.debtToEquity);
   if (dte != null) {
-    metricBag.debtEquityTTM = dte;
-    metricBag["longTermDebt/equityQuarterly"] = dte;
+    metricBag.debtEquityTTM = dte / 100; // provider percent to multiple
   }
   const opMargin = yahooRaw(finData?.operatingMargins);
   if (opMargin != null) metricBag.operatingMarginTTM = opMargin * 100;
@@ -796,7 +795,7 @@ export async function fetchYahooFinnhubFallback(
 
   const payoutRaw = yahooRaw(stats?.payoutRatio);
   if (payoutRaw != null && payoutRaw >= 0) {
-    const asPct = payoutRaw > 0 && payoutRaw <= 1 ? payoutRaw * 100 : payoutRaw;
+    const asPct = payoutRaw * 100;
     metricBag.dividendPayoutRatioTTM = asPct;
   }
 

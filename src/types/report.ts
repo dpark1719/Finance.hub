@@ -55,6 +55,8 @@ export interface NewsHeadline {
 }
 
 export interface StockReport {
+  peerDate?:string|null;
+  peerMetrics?:number;
   symbol: string;
   name: string | null;
   exchange: string | null;

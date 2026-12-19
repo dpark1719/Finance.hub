@@ -83,11 +83,11 @@ export default function CalculatorsPage() {
   const [finderMake, setFinderMake] = useState("any");
   const [finderType, setFinderType] = useState<CarType | "any">("any");
   const [finderCondition, setFinderCondition] = useState<"new" | "used" | "any">("any");
-  const [finderMaxYear, setFinderMaxYear] = useState(2026);
+  const [finderMaxYear, setFinderMaxYear] = useState(new Date().getFullYear());
   const [finderMinYear, setFinderMinYear] = useState(2018);
   const [finderFuel, setFinderFuel] = useState<FuelType | "any">("any");
   const [finderSort, setFinderSort] = useState<"monthly" | "price" | "mpg">("monthly");
-  const [finderZipStr, setFinderZipStr] = useState("90210");
+  const [finderZipStr, setFinderZipStr] = useState("");
   const [showPeerMarketplaces, setShowPeerMarketplaces] = useState(false);
   const [peerCraigslistSite, setPeerCraigslistSite] = useState("losangeles");
 

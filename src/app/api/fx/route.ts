@@ -17,7 +17,7 @@ const RANGE_DAYS: Record<string, number> = {
 
 function normalizeRange(raw: string | null): string {
   const v = (raw ?? "1m").trim().toLowerCase();
-  return v in RANGE_DAYS ? v : "1m";
+  return Object.hasOwn(RANGE_DAYS,v) ? v : "1m";
 }
 
 function rangeToHistoryDays(range: string): number {
@@ -77,6 +77,10 @@ export async function GET(req: NextRequest) {
       ? Number.parseFloat(amountRaw)
       : undefined;
 
+  const supported = new Set(["USD","EUR","JPY","KRW"]);
+  if (!supported.has(from) || currencies.length > 3 || currencies.some(c=>!supported.has(c) || c===from) || new Set(currencies).size!==currencies.length) {
+    return NextResponse.json({error:"Choose distinct, supported currency codes."},{status:400});
+  }
   if (currencies.length === 0) {
     return NextResponse.json(
       { error: "At least one target currency is required in `to`." },
@@ -114,8 +118,8 @@ export async function GET(req: NextRequest) {
 
     try {
       const [latestRes, seriesRes] = await Promise.all([
-        fetch(latestUrl, { redirect: "follow" }),
-        fetch(historyUrl, { redirect: "follow" }),
+        fetch(latestUrl, { redirect: "follow", signal: AbortSignal.timeout(10000) }),
+        fetch(historyUrl, { redirect: "follow", signal: AbortSignal.timeout(10000) }),
       ]);
 
       if (!latestRes.ok) {

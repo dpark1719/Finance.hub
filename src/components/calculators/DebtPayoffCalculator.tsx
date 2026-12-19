@@ -29,8 +29,8 @@ export function DebtPayoffCalculator(props: DebtPayoffState) {
   }, [debts, debtExtra]);
 
   return (
-    <section className="mt-8 grid gap-8 lg:grid-cols-2 lg:items-start">
-      <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)] p-5 sm:p-6">
+    <section className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start">
+      <div className="min-w-0 rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)] p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Debts</h2>
         <div className="mt-4 space-y-4 overflow-x-auto">
           <table className="w-full min-w-[320px] text-left text-sm">
@@ -145,7 +145,7 @@ export function DebtPayoffCalculator(props: DebtPayoffState) {
         </label>
       </div>
 
-      <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)] p-5 sm:p-6">
+      <div className="min-w-0 rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)] p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Avalanche vs snowball</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50 p-4">
@@ -154,13 +154,13 @@ export function DebtPayoffCalculator(props: DebtPayoffState) {
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between gap-2">
                 <dt className="text-slate-600 dark:text-zinc-400">Total interest</dt>
-                <dd className="font-mono">${formatMoney(debtCompare.avalanche.totalInterestPaid)}</dd>
+                <dd className="font-mono">{debtCompare.avalanche.paidOff ? "$"+formatMoney(debtCompare.avalanche.totalInterestPaid) : "Unpaid at 50 years"}</dd>
               </div>
               <div className="flex justify-between gap-2">
                 <dt className="text-slate-600 dark:text-zinc-400">Payoff time</dt>
                 <dd className="font-mono">
-                  {debtCompare.avalanche.months >= 600
-                    ? "50+ yrs"
+                  {!debtCompare.avalanche.paidOff
+                    ? "Beyond model horizon"
                     : `${(debtCompare.avalanche.months / 12).toLocaleString(undefined, {
                         maximumFractionDigits: 1,
                       })} yrs`}
@@ -174,13 +174,13 @@ export function DebtPayoffCalculator(props: DebtPayoffState) {
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between gap-2">
                 <dt className="text-slate-600 dark:text-zinc-400">Total interest</dt>
-                <dd className="font-mono">${formatMoney(debtCompare.snowball.totalInterestPaid)}</dd>
+                <dd className="font-mono">{debtCompare.snowball.paidOff ? "$"+formatMoney(debtCompare.snowball.totalInterestPaid) : "Unpaid at 50 years"}</dd>
               </div>
               <div className="flex justify-between gap-2">
                 <dt className="text-slate-600 dark:text-zinc-400">Payoff time</dt>
                 <dd className="font-mono">
-                  {debtCompare.snowball.months >= 600
-                    ? "50+ yrs"
+                  {!debtCompare.snowball.paidOff
+                    ? "Beyond model horizon"
                     : `${(debtCompare.snowball.months / 12).toLocaleString(undefined, {
                         maximumFractionDigits: 1,
                       })} yrs`}

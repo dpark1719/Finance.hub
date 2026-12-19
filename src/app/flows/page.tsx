@@ -166,8 +166,8 @@ export default function FlowsPage() {
     let inSum = 0;
     let outSum = 0;
     for (const a of filtered) {
-      if (a.change1m > 0) inSum += a.change1m;
-      else if (a.change1m < 0) outSum += Math.abs(a.change1m);
+      if (a.change1m > 0) inSum++;
+      else if (a.change1m < 0) outSum++;
     }
     const total = inSum + outSum;
     return {
@@ -283,11 +283,11 @@ export default function FlowsPage() {
 
       <header className="mb-8">
         <h1 className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
-          Capital Flows
+          Market momentum
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-          Track where money moves across metals, commodities, crypto, indices,
-          and macro indicators. Select assets to compare performance side by side.
+          Compare price changes across metals, commodities, crypto, indices,
+          and macro indicators. {assets.length} of 60 series available. Missing or stale quotes are omitted. Returns measure price changes only.
         </p>
       </header>
 
@@ -541,11 +541,10 @@ export default function FlowsPage() {
 
           <section className="mt-12">
             <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-              Capital Flow Visualization
+              Price changes over 30 days
             </h2>
             <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
-              1-month momentum tanks (magnitude-scaled); center stream shows
-              notional movement from outflows toward inflows.
+              Each side is scaled by its largest absolute move. The summary counts rising and falling series.
             </p>
 
             <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_auto_1fr] lg:items-stretch">
@@ -553,12 +552,12 @@ export default function FlowsPage() {
                 style={{ backgroundColor: "var(--card)" }}
               >
                 <h3 className="text-center text-sm font-semibold text-emerald-400">
-                  Inflows
+                  Gainers
                 </h3>
                 <div className="mt-3 flex flex-1 flex-col gap-3">
                   {inflowAssets.length === 0 ? (
                     <p className="text-center text-sm text-slate-500 dark:text-zinc-500">
-                      No inflows in this filter.
+                      No gainers in this filter.
                     </p>
                   ) : (
                     inflowAssets.map((a) => {
@@ -621,12 +620,12 @@ export default function FlowsPage() {
                 style={{ backgroundColor: "var(--card)" }}
               >
                 <h3 className="text-center text-sm font-semibold text-red-400">
-                  Outflows
+                  Decliners
                 </h3>
                 <div className="mt-3 flex flex-1 flex-col gap-3">
                   {outflowAssets.length === 0 ? (
                     <p className="text-center text-sm text-slate-500 dark:text-zinc-500">
-                      No outflows in this filter.
+                      No decliners in this filter.
                     </p>
                   ) : (
                     outflowAssets.map((a) => {
@@ -671,9 +670,9 @@ export default function FlowsPage() {
               style={{ backgroundColor: "var(--card)" }}
             >
               <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-600 dark:text-zinc-400">
-                <span className="text-emerald-400">Risk On</span>
-                <span className="text-slate-500 dark:text-zinc-500">Net Flow Summary</span>
-                <span className="text-red-400">Risk Off</span>
+                <span className="text-emerald-400">Rising</span>
+                <span className="text-slate-500 dark:text-zinc-500">Market breadth</span>
+                <span className="text-red-400">Falling</span>
               </div>
               <div className="flex h-4 w-full overflow-hidden rounded-full bg-white dark:bg-zinc-900 ring-1 ring-slate-200 dark:ring-zinc-800">
                 <div

@@ -123,7 +123,7 @@ export function gradeFcf(
     };
   }
   return {
-    grade: "D",
+    grade: "F",
     score: 38,
     detail: `Negative FCF (~${mag}) — cash consumed after investments; can make sense for growth capex but tightens dividend headroom.`,
   };
@@ -131,7 +131,7 @@ export function gradeFcf(
 
 export function gradeRoe(roe: number | null): { grade: LetterGrade; score: number | null; detail: string } {
   if (roe == null) return { grade: "—", score: null, detail: "ROE not reported for this symbol." };
-  const r = roe > 2 ? roe : roe * 100;
+  const r = roe; // adapters provide percentage points, including low and negative ROE
   let score: number;
   if (r >= 20) score = 90;
   else if (r >= 15) score = 78;

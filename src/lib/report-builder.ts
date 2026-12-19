@@ -45,13 +45,11 @@ import {
   gradeRoe,
   gradeRoic,
   gradeRsi,
-  gradeUpside,
 } from "@/lib/grades";
 import { rsiFromCloses } from "@/lib/rsi";
 import { computeCompositeScore } from "@/lib/composite-score";
 import { gradeBySector, type SectorDistributions } from "@/lib/sector-grading";
 import {
-  getCachedSectorDistributions,
   peekSectorDistributions,
 } from "@/lib/sp500-sector-distributions-build";
 import { SP500_GICS } from "@/lib/sp500-lookup.generated";
@@ -68,7 +66,6 @@ function rejectionReason(err: unknown): string {
 
 function normalizeGrowthRate(raw: number | null): number | null {
   if (raw == null || !Number.isFinite(raw)) return null;
-  if (Math.abs(raw) < 1) return raw * 100;
   return raw;
 }
 
@@ -79,8 +76,6 @@ function computePeg(pe: number | null, metrics: StockMetricBag | undefined): num
   const gRaw = num(metrics ?? {}, [
     "epsGrowthTTMYoy",
     "epsGrowthQuarterlyYoy",
-    "revenueGrowthTTMYoy",
-    "revenueGrowthQuarterlyYoy",
   ]);
   const g = normalizeGrowthRate(gRaw);
   if (g == null || g <= 0) return null;
@@ -90,8 +85,7 @@ function computePeg(pe: number | null, metrics: StockMetricBag | undefined): num
 function computePayoutPct(metrics: StockMetricBag | undefined): number | null {
   const direct = num(metrics ?? {}, ["dividendPayoutRatioTTM", "payoutRatioTTM"]);
   if (direct != null && direct >= 0) {
-    const pct = direct > 0 && direct <= 1 ? direct * 100 : direct;
-    if (pct >= 0 && pct <= 150) return pct;
+    return direct;
   }
   const dps = num(metrics ?? {}, ["dividendPerShareTTM", "dividendPerShareAnnual"]);
   const eps = num(metrics ?? {}, ["epsTTM", "epsBasicTTM", "epsAnnual"]);
@@ -117,26 +111,10 @@ function lastPriceMissing(quote: { c?: number } | null): boolean {
   return c == null || !Number.isFinite(Number(c));
 }
 
-/**
- * Building sector distributions means ~500 Yahoo calls (~15s cold) — far too slow to
- * block a single stock's report on. Every sector-relative grade already falls back to
- * absolute thresholds when distributions are absent, so we wait only briefly: if the
- * cache is warm the report gets percentile grades, otherwise it ships with absolute
- * grades while the build keeps running to warm the cache for subsequent requests.
- */
-const SECTOR_DIST_WAIT_MS = 2_000;
-
+// Never start a 500-symbol scan on the interactive report path. The local
+// sector refresh route populates the shared process cache when explicitly run.
 function sectorDistributionsIfWarm(): Promise<SectorDistributions | null> {
-  const warm = peekSectorDistributions();
-  if (warm) return Promise.resolve(warm);
-
-  const build = getCachedSectorDistributions();
-  // Prevents an unhandled rejection when we stop awaiting the build below.
-  build.catch(() => {});
-  return Promise.race([
-    build,
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), SECTOR_DIST_WAIT_MS)),
-  ]);
+  return Promise.resolve(peekSectorDistributions());
 }
 
 function metricBagNeedsYahoo(
@@ -471,8 +449,7 @@ export async function buildStockReport(
 
   const fcfTotal = totalFcf(fcfNum, fcfIsPerShare, profile ?? undefined);
 
-  let roe = num(bag ?? {}, ["roeTTM", "roeAnnual", "roeQuarterly"]);
-  if (roe != null && roe <= 2) roe = roe * 100;
+  const roe = num(bag ?? {}, ["roeTTM", "roeAnnual", "roeQuarterly"]);
 
   let rsi: number | null = null;
   if (rsiRes.status === "fulfilled") {
@@ -557,7 +534,7 @@ export async function buildStockReport(
   const gRoeSector = gradeBySector(roe, "roe", gicsSector, sectorDistributions, () => gradeRoe(roe));
 
   const gPe = gPeSector;
-  const gUpside = gradeUpside(upsidePct);
+  const gUpside = { grade:"—" as const, score:null, detail:"Targets may lag prices or use a different share basis. Check coverage and date before interpreting the gap. Excluded from the composite." };
   const gPeg = gPegSector;
   // D/E isn't meaningful for financials (leverage is the business model) — show "—" instead
   // of a misleading grade rather than sector-ranking a metric that shouldn't be graded at all.
@@ -601,7 +578,7 @@ export async function buildStockReport(
       : null;
 
   const netDebtToEbitda =
-    enterpriseValueM != null && marketCapM != null && evEbitda != null && enterpriseValueM !== 0
+    enterpriseValueM != null && marketCapM != null && evEbitda != null && evEbitda > 0 && enterpriseValueM > 0
       ? (evEbitda * (enterpriseValueM - marketCapM)) / enterpriseValueM
       : null;
 
@@ -728,9 +705,9 @@ export async function buildStockReport(
     ),
     buildMetricBlock(
       "target",
-      "Industry target price",
+      "Analyst target · context only",
       targetBlurb,
-      upsideVal === "—" ? "—" : `Imputed upside: ${upsideVal}`,
+      upsideVal === "—" ? "—" : `Target gap ${upsideVal}`,
       gUpside,
     ),
     buildMetricBlock(
@@ -812,8 +789,8 @@ export async function buildStockReport(
     ),
     buildMetricBlock(
       "netDebtEbitda",
-      "Net debt / EBITDA",
-      "Leverage relative to cash earnings — lower means faster payoff capacity.",
+      "Net debt / EBITDA (estimate)",
+      "Uses enterprise value minus market cap as an approximation of net debt. Other claims can distort this estimate.",
       netDebtEbitdaVal,
       gNetDebtEbitda,
     ),
@@ -858,6 +835,13 @@ export async function buildStockReport(
     warnings.push(warn("no_data", "No data returned — check the symbol/exchange suffix (e.g. 7203.T)."));
   }
 
+  for (const m of metrics) {
+    if (isFinancials && ["fcfYield","netDebtEbitda","interestCoverage","altmanZ","evEbitda","piotroski"].includes(m.id)) {
+      m.grade="—";
+      delete m.score;
+      m.detail="Excluded for financial companies because this measure assumes an operating company balance sheet.";
+    }
+  }
   const composite = computeCompositeScore(metrics);
 
   return {
@@ -871,6 +855,8 @@ export async function buildStockReport(
     warnings,
     resolutionNote: resolutionNote ?? null,
     composite,
+    peerDate: sectorDistributions && gicsSector ? sectorDistributions.generatedAt : null,
+    peerMetrics: [gPeSector, gPegSector, gRoeSector, gDe, gNetDebtEbitda, gEvEbitda, gOperatingMargin].filter(x=>"usedSectorRank" in x && x.usedSectorRank).length,
     dataSource,
     description: description?.longBusinessSummary ?? null,
     industry: description?.industry ?? null,

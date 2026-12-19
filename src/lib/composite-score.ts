@@ -1,17 +1,12 @@
 import type { CompositeScore, LetterGrade, MetricBlock, Pillar } from "@/types/report";
 
-/**
- * Metric ids that feed each pillar. Deliberately thin for now — RSI (timing signal,
- * not a fundamental) and Fear & Greed (market-wide, not stock-specific — see REVIEW.md's
- * plan to relocate it to the home dashboard) are excluded from every pillar. Growth is
- * the thinnest pillar until revenue CAGR / margin-trend metrics land (REVIEW.md Track 2
- * step 3); it leans on PEG and analyst upside as growth proxies in the meantime.
- */
+// Use comparable inputs. Analyst estimates, trading signals, absolute
+// cash-flow size and partial accounting proxies remain outside the score.
 const PILLAR_METRICS: Record<Pillar, string[]> = {
-  value: ["pe", "evEbitda"],
-  growth: ["peg", "target", "revenueCagr3y", "momentum12x1"],
-  quality: ["roe", "fcf", "roic", "operatingMargin", "piotroski"],
-  safety: ["de", "beta", "payout", "netDebtEbitda", "interestCoverage", "altmanZ"],
+  value: ["pe", "evEbitda", "fcfYield"],
+  growth: ["peg", "revenueCagr3y"],
+  quality: ["roe", "roic", "operatingMargin"],
+  safety: ["de", "beta", "payout", "netDebtEbitda", "interestCoverage"],
 };
 
 const PILLAR_LABEL: Record<Pillar, string> = {
@@ -53,7 +48,8 @@ export function computeCompositeScore(metrics: MetricBlock[]): CompositeScore | 
     if (pillarScore != null) availablePillarScores.push(pillarScore);
   }
 
-  if (availablePillarScores.length === 0) return null;
+  const count = Object.values(pillars).reduce((n,p)=>n+p.metricCount,0);
+  if (availablePillarScores.length < 3 || count < 6) return null;
 
   const score = Math.round(
     availablePillarScores.reduce((a, b) => a + b, 0) / availablePillarScores.length,

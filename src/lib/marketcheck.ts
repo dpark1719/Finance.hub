@@ -1,109 +1,187 @@
-/**
- * MarketCheck listing search (Path B — REVIEW.md Track 1). Free developer tier,
- * API-key signup, rate-limited. Requires MARKETCHECK_API_KEY (see .env.example);
- * `searchListings` returns { ok: false, reason: "not_configured" } when unset so
- * callers can fall back to the synthetic estimate (car-data.ts's usedCarPrice) with a
- * clear "no live listings — showing an estimate" label, per REVIEW.md's fallback plan.
- *
- * Field shapes (build.make/model/year, price, miles, dealer.name/city/state, vdp_url,
- * fuel_type=Electric|Hybrid) confirmed live against a real API key.
- */
-
 import { getMarketCheckApiKey } from "./server-env";
-import type { FuelType } from "./car-data";
 
 export type ListingSearchParams = {
   make: string;
   model: string;
+  zip: string;
   yearMin: number;
   yearMax: number;
-  zip: string;
   priceMin: number;
   priceMax: number;
-  fuel: FuelType;
-  radiusMiles?: number;
+  maxMiles: number;
+  radiusMiles: number;
+  condition: "used" | "new";
+  fuel: "any" | "gas" | "hybrid" | "electric";
 };
 
-export type Listing = {
-  id: string;
-  make: string;
-  model: string;
-  year: number;
-  price: number;
-  mileage: number | null;
-  dealerName: string | null;
-  city: string | null;
-  state: string | null;
-  vdpUrl: string;
-};
-
-export type ListingSearchResult =
-  | { ok: true; listings: Listing[] }
-  | { ok: false; reason: "not_configured" | "rate_limited" | "error" };
-
-const MARKETCHECK_BASE = "https://mc-api.marketcheck.com/v2/search/car/active";
-
-function fuelToMarketCheck(fuel: FuelType): string | undefined {
-  if (fuel === "electric") return "Electric";
-  if (fuel === "hybrid") return "Hybrid";
-  return undefined;
+export function parseSearch(sp: URLSearchParams): ListingSearchParams | null {
+  const make = sp.get("make")?.trim(),
+    model = sp.get("model")?.trim(),
+    zip = sp.get("zip")?.trim();
+  const fuel = sp.get("fuel") || "any",
+    condition = sp.get("condition");
+  const yearMin = Number(sp.get("yearMin")),
+    yearMax = Number(sp.get("yearMax"));
+  const priceMin = Number(sp.get("priceMin")),
+    priceMax = Number(sp.get("priceMax"));
+  const maxMiles = Number(sp.get("maxMiles")),
+    radiusMiles = Number(sp.get("radiusMiles"));
+  if (
+    !make ||
+    !model ||
+    [make, model].some((x) => !/^[-\p{L}\p{N} .&+]{1,48}$/u.test(x)) ||
+    !zip ||
+    !/^\d{5}$/.test(zip) ||
+    zip === "00000" ||
+    (condition !== "used" && condition !== "new") ||
+    (fuel !== "any" &&
+      fuel !== "gas" &&
+      fuel !== "hybrid" &&
+      fuel !== "electric") ||
+    ![yearMin, yearMax, priceMin, priceMax, maxMiles, radiusMiles].every(
+      Number.isSafeInteger,
+    ) ||
+    yearMin < 1980 ||
+    yearMin > yearMax ||
+    yearMax > new Date().getFullYear() + 1 ||
+    priceMin < 0 ||
+    priceMax < Math.max(1, priceMin) ||
+    priceMax > 1000000 ||
+    maxMiles <= 0 ||
+    maxMiles > 500000 ||
+    ![25, 50, 100, 200].includes(radiusMiles)
+  )
+    return null;
+  return {
+    make,
+    model,
+    zip,
+    yearMin,
+    yearMax,
+    priceMin,
+    priceMax,
+    maxMiles,
+    radiusMiles,
+    condition,
+    fuel,
+  };
 }
 
-export async function searchListings(
-  params: ListingSearchParams,
-): Promise<ListingSearchResult> {
-  const apiKey = getMarketCheckApiKey();
-  if (!apiKey) return { ok: false, reason: "not_configured" };
+type RawListing = {
+  id?: string;
+  vin?: string;
+  price?: number;
+  miles?: number;
+  dist?: number;
+  last_seen_at?: number;
+  dealer?: { name?: string; city?: string; state?: string };
+  vdp_url?: string;
+  inventory_type?: string;
+  build?: { year?: number; make?: string; model?: string; fuel_type?: string };
+};
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+export function qualifyListings(
+  rows: RawListing[],
+  q: ListingSearchParams,
+  now = Date.now(),
+) {
+  const unique = new Set<string>();
+  return rows
+    .flatMap((row) => {
+      const { id, vin, price, miles, dist, build, dealer, vdp_url } = row ?? {};
+      const seen = Number(row?.last_seen_at) * 1000;
+      const year = build?.year;
+      const fuel = build?.fuel_type?.toLowerCase() ?? "";
+      if (
+        !id ||
+        !build?.make ||
+        !build.model ||
+        !year ||
+        !vdp_url ||
+        !Number.isFinite(seen) ||
+        seen > now + 60000 ||
+        now - seen > 72 * 3600000 ||
+        !Number.isFinite(price) ||
+        !price ||
+        price < q.priceMin ||
+        price > q.priceMax ||
+        miles == null ||
+        !Number.isFinite(miles) ||
+        miles < 0 ||
+        miles > q.maxMiles ||
+        dist == null ||
+        !Number.isFinite(dist) ||
+        dist < 0 ||
+        dist > q.radiusMiles ||
+        year < q.yearMin ||
+        year > q.yearMax ||
+        row.inventory_type?.toLowerCase() !== q.condition ||
+        norm(build.make) !== norm(q.make) ||
+        norm(build.model) !== norm(q.model) ||
+        (q.fuel === "electric" && fuel !== "electric") ||
+        (q.fuel === "hybrid" && !fuel.includes("hybrid")) ||
+        (q.fuel === "gas" &&
+          (!/unleaded|gasoline|gas|petrol/.test(fuel) ||
+            fuel.includes("hybrid"))) ||
+        unique.has(vin || id)
+      )
+        return [];
+      try {
+        if (new URL(vdp_url).protocol !== "https:") return [];
+      } catch {
+        return [];
+      }
+      unique.add(vin || id);
+      return [
+        {
+          id,
+          price,
+          miles,
+          dist,
+          year,
+          make: build.make,
+          model: build.model,
+          dealer: [dealer?.name, dealer?.city, dealer?.state]
+            .filter(Boolean)
+            .join(", "),
+          url: vdp_url,
+          seen: new Date(seen).toISOString(),
+        },
+      ];
+    })
+    .sort((a, b) => a.price - b.price);
+}
 
-  const qs = new URLSearchParams();
-  qs.set("api_key", apiKey);
-  qs.set("make", params.make);
-  qs.set("model", params.model);
-  qs.set("year_range", `${params.yearMin}-${params.yearMax}`);
-  qs.set("price_range", `${params.priceMin}-${params.priceMax}`);
-  qs.set("zip", params.zip);
-  qs.set("radius", String(params.radiusMiles ?? 50));
-  qs.set("rows", "12");
-  const fuelType = fuelToMarketCheck(params.fuel);
-  if (fuelType) qs.set("fuel_type", fuelType);
-
-  let res: Response;
-  try {
-    res = await fetch(`${MARKETCHECK_BASE}?${qs.toString()}`, {
-      headers: { Accept: "application/json" },
-    });
-  } catch {
-    return { ok: false, reason: "error" };
-  }
-
-  if (res.status === 429) return { ok: false, reason: "rate_limited" };
-  if (!res.ok) return { ok: false, reason: "error" };
-
-  try {
-    const data = (await res.json()) as {
-      listings?: Array<{
-        id: string;
-        build?: { make?: string; model?: string; year?: number };
-        price?: number;
-        miles?: number;
-        dealer?: { name?: string; city?: string; state?: string };
-        vdp_url?: string;
-      }>;
-    };
-    const listings: Listing[] = (data.listings ?? []).map((l) => ({
-      id: l.id,
-      make: l.build?.make ?? params.make,
-      model: l.build?.model ?? params.model,
-      year: l.build?.year ?? params.yearMin,
-      price: l.price ?? 0,
-      mileage: l.miles ?? null,
-      dealerName: l.dealer?.name ?? null,
-      city: l.dealer?.city ?? null,
-      state: l.dealer?.state ?? null,
-      vdpUrl: l.vdp_url ?? "",
-    }));
-    return { ok: true, listings };
-  } catch {
-    return { ok: false, reason: "error" };
-  }
+export async function searchListings(q: ListingSearchParams) {
+  const key = getMarketCheckApiKey();
+  if (!key) throw Error("not_configured");
+  const params = new URLSearchParams({
+    api_key: key,
+    make: q.make,
+    model: q.model,
+    zip: q.zip,
+    car_type: q.condition,
+    year_range: q.yearMin + "-" + q.yearMax,
+    price_range: q.priceMin + "-" + q.priceMax,
+    miles_range: "0-" + q.maxMiles,
+    radius: String(q.radiusMiles),
+    rows: "24",
+  });
+  if (q.fuel === "electric" || q.fuel === "hybrid")
+    params.set("fuel_type", q.fuel === "electric" ? "Electric" : "Hybrid");
+  const res = await fetch(
+    "https://mc-api.marketcheck.com/v2/search/car/active?" + params,
+    {
+      signal: AbortSignal.timeout(10000),
+      cache: "no-store",
+    },
+  );
+  if (!res.ok) throw Error(res.status === 429 ? "rate_limited" : "unavailable");
+  const data = await res.json();
+  if (!Array.isArray(data.listings)) throw Error("unavailable");
+  return {
+    checkedAt: new Date().toISOString(),
+    examined: data.listings.length as number,
+    listings: qualifyListings(data.listings, q),
+  };
 }

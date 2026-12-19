@@ -273,7 +273,8 @@ export function estimateOwnership(
     gas,
     maintenance,
     depreciation,
-    total: Math.round(monthlyPayment) + insurance + gas + maintenance + depreciation,
+    // Cash budget includes principal. Depreciation is shown separately.
+    total: Math.round(monthlyPayment) + insurance + gas + maintenance,
   };
 }
 

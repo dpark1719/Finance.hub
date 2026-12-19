@@ -54,16 +54,17 @@ describe("gradeDe / gradeFcf / gradeRoe", () => {
     expect(gradeDe(0.2).score!).toBeGreaterThan(gradeDe(3).score!);
   });
 
-  it("gradeFcf grades negative FCF as D", () => {
-    expect(gradeFcf(-1_000_000, "USD").grade).toBe("D");
+  it("negative FCF uses the same 38-point F cutoff", () => {
+    expect(gradeFcf(-1_000_000, "USD").grade).toBe("F");
   });
 
   it("gradeFcf grades large positive FCF well", () => {
     expect(gradeFcf(500_000_000, "USD").score!).toBeGreaterThan(70);
   });
 
-  it("gradeRoe normalizes fractional ROE (0.15) same as percentage (15)", () => {
-    expect(gradeRoe(0.15).grade).toBe(gradeRoe(15).grade);
+  it("grades ROE in percentage points, including low returns", () => {
+    expect(gradeRoe(1).grade).toBe("F");
+    expect(gradeRoe(15).grade).toBe("B");
   });
 });
 
