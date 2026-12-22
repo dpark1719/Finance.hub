@@ -1,3 +1,5 @@
+import {canonicalIssuer,canonicalNetwork} from "./card-brands";
+
 export type CreditCardDto = {
   id: string;
   url: string;
@@ -119,7 +121,7 @@ const CURRENCY_LABEL: Record<string, string> = {
 };
 
 function formatCurrencyLabel(currency: string): string {
-  return CURRENCY_LABEL[currency] ?? formatIssuerOrNetwork(currency);
+  return CURRENCY_LABEL[currency] ?? (["PNC","FNBO","TD","WEB_BANK","PENFED"].includes(currency) ? canonicalIssuer(currency) : formatIssuerOrNetwork(currency));
 }
 
 function inferCashbackOrTravel(
@@ -251,7 +253,7 @@ export function cardOffers(input: unknown, today: string): CreditCardDto[] {
               formatCurrencyLabel(code) +
               " points"
           : "";
-      const issuer = formatIssuerOrNetwork(raw.issuer);
+      const issuer = canonicalIssuer(raw.issuer, raw.name);
       const linkOnly =
         code !== "USD" &&
         points > 0 &&
@@ -265,7 +267,7 @@ export function cardOffers(input: unknown, today: string): CreditCardDto[] {
         name: raw.name,
         issuer,
         linkOnly,
-        network: formatIssuerOrNetwork(raw.network),
+        network: canonicalNetwork(raw.network),
         feeWaived: raw.isAnnualFeeWaived === true,
         annualFee: linkOnly ? null : parseFiniteNumber(raw.annualFee),
         expires,

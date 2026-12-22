@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CardBrandIcon } from "@/components/CardBrandIcon";
+import {issuerMatchesQuery} from "@/lib/card-brands";
 import { CARD_TAG_GROUPS, type CardTagOption } from "@/lib/card-transfers";
 
 export function CardTagFilter({ options, selected, onChange }: {
@@ -27,7 +29,7 @@ export function CardTagFilter({ options, selected, onChange }: {
       document.removeEventListener("keydown", esc);
     };
   }, [open]);
-  const visible = options.filter(t => t.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = options.filter(t => t.label.toLowerCase().includes(query.trim().toLowerCase()) || (t.group === "Card issuers" && issuerMatchesQuery(t.label,query)));
   const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   return (
     <div ref={root} className="relative w-full shrink-0 sm:w-52">
@@ -47,7 +49,7 @@ export function CardTagFilter({ options, selected, onChange }: {
             return items.length ? <fieldset key={group}>
               <legend className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">{group}</legend>
               {items.map(t => <label key={t.id} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-zinc-800">
-                <input type="checkbox" checked={selected.includes(t.id)} onChange={() => toggle(t.id)} className="h-4 w-4 shrink-0 accent-blue-600" /><span>{t.label}</span>
+                <input type="checkbox" checked={selected.includes(t.id)} onChange={() => toggle(t.id)} className="h-4 w-4 shrink-0 accent-blue-600" /><CardBrandIcon label={t.label.replace(" (BoA)","")} size={16}/><span>{t.label}</span>
               </label>)}
             </fieldset> : null;
           })}

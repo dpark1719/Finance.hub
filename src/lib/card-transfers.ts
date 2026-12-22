@@ -1,4 +1,5 @@
 import type { CreditCardDto } from "./card-offers";
+import {canonicalIssuer} from "./card-brands";
 
 export const TRANSFERS_CHECKED = "2026-12-21";
 export type Alliance = "Star Alliance" | "oneworld" | "SkyTeam";
@@ -43,7 +44,8 @@ function ecosystem(id:string,kind:"direct"|"pool",note:string,exclude:string[]=[
 }
 const loyalty=(partner:Partner):CardTransfer=>({kind:"loyalty",label:partner.name,partners:[partner],note:"Earns this program’s currency directly, not flexible bank points. Partner award redemptions depend on the loyalty program; no general issuer-transfer access."});
 export function cardTransfer(card:CardIdentity):CardTransfer {
- const {issuer,name}=card;
+ const {name}=card;
+ const issuer=canonicalIssuer(card.issuer,name);
  if(issuer==="Chase"){
   if(["Sapphire Preferred","Sapphire Reserve","Sapphire Reserve Business","Ink Business Preferred"].includes(name)){
    return ecosystem("chase","direct",["Sapphire Preferred","Ink Business Preferred"].includes(name)?"Direct transfer · Hyatt 4:3 (10/1/26 onward); other rates vary.":"Direct transfer · verify current program rate.");
@@ -92,13 +94,13 @@ export function cardTransfer(card:CardIdentity):CardTransfer {
   if(name.startsWith("Wyndham Rewards"))return loyalty(h("Wyndham Rewards"));
   if(name==="Breeze")return loyalty(a("BreezePoints"));
  }
- if(issuer==="First"){
+ if(issuer==="First Electronic Bank"){
   if(name.startsWith("LATAM Airlines"))return loyalty(a("LATAM Pass"));
   if(name.startsWith("Cardless Qatar"))return loyalty(a("Qatar Airways Privilege Club",one));
   if(name.startsWith("Avianca LifeMiles"))return loyalty(a("Avianca LifeMiles",star));
-  if(name.startsWith("ANA Card"))return loyalty(a("ANA Mileage Club",star));
  }
- if(issuer==="Fnbo"){
+ if(issuer==="FNBO"){
+  if(name.startsWith("ANA Card"))return loyalty(a("ANA Mileage Club",star));
   if(name.startsWith("Amtrak Guest Rewards"))return loyalty(o("Amtrak Guest Rewards"));
   if(name.startsWith("Best Western Rewards"))return loyalty(h("Best Western Rewards"));
  }
@@ -147,15 +149,15 @@ export function cardTagOptions(transfer: CardTransfer): CardTagOption[] {
 }
 
 export function issuerTag(issuer: string): CardTagOption {
- const bankOfAmerica = /^(bank of america|boa|bofa)$/i.test(issuer.trim());
- return {id:`issuer:${bankOfAmerica ? "bank of america" : issuer.toLowerCase().trim()}`, label:bankOfAmerica ? "Bank of America (BoA)" : issuer, group:"Card issuers"};
+ const label=canonicalIssuer(issuer);
+ return {id:`issuer:${label.toLowerCase()}`,label:label==="Bank of America"?"Bank of America (BoA)":label,group:"Card issuers"};
 }
 
 export const CARD_TAG_GROUPS: CardTagGroup[] = ["Card issuers", "Transfer eligibility", "Airline alliances", "Hotel & other programs", "Rewards ecosystems", "Airline programs"];
 
 export function availableCardTags(cards: CardIdentity[]): CardTagOption[] {
  const unique = new Map<string, CardTagOption>();
- for (const c of cards) for (const tag of [issuerTag(c.issuer), ...cardTagOptions(cardTransfer(c))]) unique.set(tag.id, tag);
+ for (const c of cards) for (const tag of [issuerTag(canonicalIssuer(c.issuer,c.name)), ...cardTagOptions(cardTransfer(c))]) unique.set(tag.id, tag);
  return [...unique.values()].sort((a,b) => CARD_TAG_GROUPS.indexOf(a.group)-CARD_TAG_GROUPS.indexOf(b.group) || a.label.localeCompare(b.label));
 }
 

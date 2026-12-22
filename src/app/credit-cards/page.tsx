@@ -7,7 +7,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardNews } from "@/components/CardNews";
 import { CardTransferBadges, CardTransferGuide } from "@/components/CardTransferGuide";
 import { CardTagFilter } from "@/components/CardTagFilter";
-import { cardTransfer, cardTransferSearchText, availableCardTags, matchesCardTags, issuerTag } from "@/lib/card-transfers";
+import { cardTransfer, cardTransferSearchText, availableCardTags, matchesCardTags } from "@/lib/card-transfers";
+import { CardBrandIcon } from "@/components/CardBrandIcon";
+import {issuerMatchesQuery} from "@/lib/card-brands";
 import { CardNetworkLogo } from "@/components/CardNetworkLogo";
 import {useRakutenCardOffers} from "@/components/RakutenCardOffers";
 import {RAKUTEN_CARD_SOURCE,rakutenOfferForCard} from "@/lib/rakuten-card-offers";
@@ -16,22 +18,6 @@ import { netBonus, type CreditCardDto as CreditCard } from "@/lib/card-offers";
 type BizFilter = "all" | "personal" | "business";
 type RewardFilter = "all" | "travel" | "cashback";
 type SortKey = "net" | "value" | "fee" | "spend";
-
-function issuerChipClass(issuer: string): string {
-  const i = issuer.toLowerCase();
-  if (i.includes("chase")) return "bg-blue-600/95 text-white";
-  if (i.includes("amex") || i.includes("american express"))
-    return "bg-teal-700/95 text-white";
-  if (i.includes("citi")) return "bg-sky-800/95 text-white";
-  if (i.includes("capital")) return "bg-emerald-800/95 text-white";
-  if (i.includes("discover")) return "bg-orange-700/95 text-white";
-  if (i.includes("wells")) return "bg-amber-600/95 text-zinc-900";
-  if (i.includes("bank of america") || i.includes("bofa"))
-    return "bg-red-800/95 text-white";
-  if (i.includes("usbank") || i.includes("u.s. bank"))
-    return "bg-indigo-700/95 text-white";
-  return "bg-violet-700/95 text-white";
-}
 
 function parseSpendNumber(s: string): number {
   const m = s.replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
@@ -105,6 +91,7 @@ export default function CreditCardsPage() {
     [persistBookmarks, user, configured],
   );
 
+  const [pageTab, setPageTab] = useState<"offers" | "partners">("offers");
   const [q, setQ] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [biz, setBiz] = useState<BizFilter>("all");
@@ -171,7 +158,7 @@ export default function CreditCardsPage() {
         const qq = q.trim().toLowerCase();
         if (
           !c.name.toLowerCase().includes(qq) &&
-          !issuerTag(c.issuer).label.toLowerCase().includes(qq) &&
+          !issuerMatchesQuery(c.issuer,qq,c.name) &&
           !cardTransferSearchText(cardTransfer(c)).includes(qq)
         )
           return false;
@@ -250,6 +237,14 @@ export default function CreditCardsPage() {
           </p>
         )}
       </header>
+      <div role="tablist" aria-label="Credit card page sections" className="mb-6 flex gap-2 border-b border-slate-200 pb-3 dark:border-zinc-800">
+        {(["offers","partners"] as const).map(tab=><button key={tab} id={`credit-tab-${tab}`} type="button" role="tab" tabIndex={pageTab===tab?0:-1} aria-selected={pageTab===tab} aria-controls={`credit-panel-${tab}`} onClick={()=>setPageTab(tab)} onKeyDown={e=>{
+          if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+          e.preventDefault(); const next=e.key==="Home"?"offers":e.key==="End"?"partners":tab==="offers"?"partners":"offers";
+          setPageTab(next); document.getElementById(`credit-tab-${next}`)?.focus();
+        }} className={`rounded-lg border px-4 py-2 text-sm font-semibold transition ${pageTab===tab?"border-blue-600 bg-blue-700 text-white":"border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"}`}>{tab==="offers"?"Card Offers":"Transfer Partners"}</button>)}
+      </div>
+      <div role="tabpanel" id="credit-panel-offers" aria-labelledby="credit-tab-offers" hidden={pageTab!=="offers"}>
       <CardNews />
 
       <section className="mb-8 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/60 p-4">
@@ -433,9 +428,9 @@ export default function CreditCardsPage() {
                     </button>
                   )}
                   <span
-                    className={`inline-flex max-w-full truncate rounded-md px-2 py-0.5 text-xs font-semibold ${issuerChipClass(c.issuer)}`}
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                   >
-                    {c.issuer}
+                    <CardBrandIcon label={c.issuer}/><span className="truncate">{c.issuer}</span>
                   </span>
                   {noFee && (
                     <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 ring-1 ring-emerald-700/50">
@@ -526,7 +521,7 @@ export default function CreditCardsPage() {
                   Check issuer terms ↗
                 </a>
                 <div className="mt-4 border-t border-slate-200 pt-3 dark:border-zinc-800">
-                  {rakuten&&<div className="mb-2 rounded-lg border border-emerald-200 p-2 text-xs dark:border-emerald-900"><p className="font-semibold text-emerald-700 dark:text-emerald-400">Rakuten application reward: {rakuten.upTo?"up to ":""}{rakuten.amount.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0})}</p><p className="mt-1">Extra for eligible approved applicants, subject to tracked application and offer terms. {portal.live?"Public listing":"Dated snapshot"} · <a href={rakuten.url} target="_blank" rel="noreferrer" className="underline text-blue-700 dark:text-blue-300">Check portal ↗</a></p></div>}
+                  {rakuten&&<div className="mb-2 rounded-lg border border-emerald-200 p-2 text-xs dark:border-emerald-900"><p className="font-semibold text-emerald-700 dark:text-emerald-400"><span className="inline-flex items-center gap-1"><CardBrandIcon label="Rakuten" size={14}/>Rakuten</span> application reward: {rakuten.upTo?"up to ":""}{rakuten.amount.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0})}</p><p className="mt-1">Extra for eligible approved applicants, subject to tracked application and offer terms. {portal.live?"Public listing":"Dated snapshot"} · <a href={rakuten.url} target="_blank" rel="noreferrer" className="underline text-blue-700 dark:text-blue-300">Check portal ↗</a></p></div>}
                   <div className="flex items-end justify-between gap-3">
                     <div className="min-w-0 text-xs"><p className="font-medium">Refer-a-friend bonus</p>{referral?<><p className="mt-1 font-semibold">{referral.amount}{referral.cap&&<span className="font-normal text-slate-500"> · cap {referral.cap}</span>}</p><p className="mt-1 text-slate-500">{referral.note} <a href={referral.url} target="_blank" rel="noreferrer" className="underline">Terms ↗</a></p></>:<p className="mt-1 text-slate-500">No verified public amount</p>}</div>
                     <CardNetworkLogo network={c.network}/>
@@ -548,7 +543,10 @@ export default function CreditCardsPage() {
         <p className="mt-2">Source: <a href="https://github.com/andenacitelli/credit-card-bonuses-api" target="_blank" rel="noreferrer" className="underline">Community feed</a>. {cards.length>0&&<span>{cards.filter(c=>!c.expires).length} of {cards.length} offers have no published expiration. </span>}Verify issuer terms; the default sort subtracts the first-year fee.<br /> Values depend on redemption; unpriced points default to 1¢ each.</p>
         <p className="mt-2"><a href={RAKUTEN_CARD_SOURCE} target="_blank" rel="noreferrer" className="underline">Rakuten application rewards</a> · {portal.live?"Checked ":"Snapshot "}{new Date(portal.checkedAt).toLocaleDateString()}{portal.failed?" (live listing unavailable)":""}. Portal and referral rewards may not stack.</p>
       </details>
-      <CardTransferGuide cards={cards} />
+      </div>
+      <div role="tabpanel" id="credit-panel-partners" aria-labelledby="credit-tab-partners" hidden={pageTab!=="partners"}>
+        <CardTransferGuide cards={cards} />
+      </div>
     </main>
   );
 }
