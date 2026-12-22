@@ -227,18 +227,7 @@ export default function CreditCardsPage() {
         <h1 className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
           Credit Card Bonuses
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-          Compare sign-up bonuses, annual fees, and spend requirements in one
-          place—filter by personal or business cards and how you prefer to earn
-          rewards.
-        </p>
         <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
-          <a
-            href="https://github.com/andenacitelli/credit-card-bonuses-api"
-            className="underline"
-          >
-            Community feed
-          </a>
           {checked && (
             <span>
               Checked {new Date(checked).toLocaleString()} · Feed revision{" "}
@@ -253,23 +242,11 @@ export default function CreditCardsPage() {
             Refresh offers
           </button>
         </div>
-        <p className="mt-2 text-xs">
-          Community estimates can differ from issuer offers. {cards.length > 0 && <span>{cards.filter(c => !c.expires).length} of {cards.length} offers have no published expiration in this feed. </span>}The default sort
-          deducts the first-year fee and excludes extra credits. Point values
-          depend on redemption. For Chase, Amex and programs without a specific
-          assumption we use 1¢ each.
-        </p>
-        <p className="mt-2 text-xs text-slate-500">Card footers show extra Rakuten application rewards when listed, and issuer referral rewards earned by eligible existing cardholders. Compare direct, portal and referral channels; do not assume they stack. <a href={RAKUTEN_CARD_SOURCE} target="_blank" rel="noreferrer" className="underline">Rakuten finance offers ↗</a> · {portal.live?"Public listing checked ":"Last verified snapshot "}{new Date(portal.checkedAt).toLocaleDateString()}{portal.failed?" (live listing unavailable)":""}.</p>
         {saveError && <p role="alert">Bookmarks could not sync. Try again.</p>}
         {checked && outdated && (
           <p role="alert" className="mt-3 font-semibold">
             This feed is over 30 days old or undated. Only issuer links are
             available until the source refreshes.
-          </p>
-        )}
-        {user && configured && (
-          <p className="mt-2 text-xs text-slate-500 dark:text-zinc-500">
-            Star cards while signed in to save them to your profile.
           </p>
         )}
       </header>
@@ -566,6 +543,11 @@ export default function CreditCardsPage() {
           No cards match your filters.
         </p>
       )}
+      <details className="mt-8 rounded-xl border border-slate-200 p-3 text-xs text-slate-500 dark:border-zinc-800 dark:text-zinc-400">
+        <summary className="cursor-pointer font-medium">Offer sources & valuation method</summary>
+        <p className="mt-2">Source: <a href="https://github.com/andenacitelli/credit-card-bonuses-api" target="_blank" rel="noreferrer" className="underline">Community feed</a>. {cards.length>0&&<span>{cards.filter(c=>!c.expires).length} of {cards.length} offers have no published expiration. </span>}Verify issuer terms; the default sort subtracts the first-year fee. Values depend on redemption; unpriced points default to 1¢ each.</p>
+        <p className="mt-2"><a href={RAKUTEN_CARD_SOURCE} target="_blank" rel="noreferrer" className="underline">Rakuten application rewards</a> · {portal.live?"Checked ":"Snapshot "}{new Date(portal.checkedAt).toLocaleDateString()}{portal.failed?" (live listing unavailable)":""}. Portal and referral rewards may not stack.</p>
+      </details>
       <CardTransferGuide cards={cards} />
     </main>
   );

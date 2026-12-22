@@ -77,4 +77,3 @@ export function parseSearch(sp: URLSearchParams): ListingSearchParams | null {
     fuel,
   };
 }
-

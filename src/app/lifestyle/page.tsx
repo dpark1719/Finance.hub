@@ -827,11 +827,18 @@ export default function LifestylePage() {
               {comparisonOptions.map(c=><option key={c.id} value={c.id}>{cityLabel(c)}</option>)}
             </select>
             {other && otherCity && <div className="mt-3 space-y-1 text-sm">
-              <p>After essentials, {otherCity.name} leaves <strong>${fmt(Math.abs(other.afterEssentials-displayB.afterEssentials))} {other.afterEssentials >= displayB.afterEssentials ? "more" : "less"} per month</strong> than your current plan.</p>
-              <p>Take-home ${fmt(other.monthlyNet)} · Rent ${fmt(other.rent)} · Other essentials ${fmt(other.totalEssentials-other.rent)} · Balance ${fmt(other.afterEssentials)}</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[{name:result.city.name,plan:displayB},{name:otherCity.name,plan:other}].map(({name,plan})=><div key={name+plan.totalEssentials} className="rounded-lg border border-slate-200 p-3 dark:border-zinc-700">
+                  <h4 className="font-semibold">{name}</h4>
+                  <p className="mt-2 font-mono text-xl font-semibold">${fmt(plan.totalEssentials)}<span className="ml-1 text-xs font-normal">/mo living cost</span></p>
+                  <p className="mt-1 text-xs text-slate-500">Rent ${fmt(plan.rent)} + other essentials ${fmt(plan.totalEssentials-plan.rent)}</p>
+                  <p className="mt-2 text-xs">Take-home ${fmt(plan.monthlyNet)} · <strong>Left after essentials ${fmt(plan.afterEssentials)}</strong></p>
+                </div>)}
+              </div>
+              <p className="pt-2">Living costs in {otherCity.name} are <strong>${fmt(Math.abs(other.totalEssentials-displayB.totalEssentials))}/mo {other.totalEssentials > displayB.totalEssentials ? "higher" : other.totalEssentials < displayB.totalEssentials ? "lower" : "different"}</strong>. After tax and essentials, {otherCity.name} leaves <strong>${fmt(Math.abs(other.afterEssentials-displayB.afterEssentials))}/mo {other.afterEssentials > displayB.afterEssentials ? "more" : other.afterEssentials < displayB.afterEssentials ? "less" : "different"}</strong> than your current plan.</p>
               <p>{rentSource(otherCity)} {otherCity.country !== "US" ? "Assumes 30% tax." : !stateCovered(otherCity) ? "State tax unavailable and excluded." : "Uses estimated taxes."}</p>
               <div className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-zinc-700">
-                <h4 className="font-semibold">Equivalent annual salary (USD)</h4>
+                <h4 className="font-semibold">Salary needed for the same monthly leftover (USD)</h4>
                 {equivalent ? <><p className="mt-1 text-xl font-mono font-semibold">${fmt(equivalent.salary)}</p>
                   <p>Estimated salary in {otherCity.name} to preserve your current ${fmt(displayB.afterEssentials)}/mo after essentials. At this salary: ${fmt(equivalent.monthlyNet)} take-home, ${fmt(equivalent.essentials)} essentials.</p>
                   <p className="text-xs text-slate-500 mt-1">Uses the destination’s default modeled expenses; treats the current plan’s overrides as your baseline. {selectedCity?.country !== "US" || otherCity.country !== "US" ? "International tax is a flat 30% assumption, not a local tax calculation. " : ""}Housing, taxes and benefits are estimates; verify before moving.</p></> : <p className="text-xs">Unavailable if the current plan has a deficit or either city’s tax estimate is incomplete.</p>}
