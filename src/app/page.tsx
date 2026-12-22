@@ -222,7 +222,7 @@ const sections: Section[] = [
 
 const groups = [
   { label: "Markets", items: ["/stocks", "/flows", "/rates", "/polymarket"] },
-  { label: "Personal finance", items: ["/lifestyle", "/fx", "/credit-cards", "/savings"] },
+  { label: "Personal finance", items: ["/credit-cards", "/savings", "/fx", "/lifestyle"] },
   { label: "Planning tools", items: ["/calculators"] },
 ];
 
