@@ -1,5 +1,6 @@
 "use client";
 
+import { DailyMovers } from "@/components/DailyMovers";
 import type { HeatmapRangeKey } from "@/lib/yahoo-chart-presets";
 import { HEATMAP_RANGE_OPTIONS } from "@/lib/yahoo-chart-presets";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -349,6 +350,7 @@ export function IndexHeatmap({
   const [heatmapRange, setHeatmapRange] = useState<HeatmapRangeKey>("1d");
   const [periodLabel, setPeriodLabel] = useState("1 day");
   const [tree, setTree] = useState<Branch[]>([]);
+  const [dailyTree,setDailyTree]=useState<Branch[]>([]);
   const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const [refreshAfter, setRefreshAfter] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -385,6 +387,7 @@ export function IndexHeatmap({
         Array.isArray(data.tree) ? (data.tree as Branch[]) : [],
       );
       setTree(nextTree);
+      if(range==="1d")setDailyTree(nextTree);
       setGeneratedAt(typeof data.generatedAt === "string" ? data.generatedAt : null);
       setRefreshAfter(typeof data.refreshAfter === "string" ? data.refreshAfter : null);
       setPeriodLabel(typeof data.periodLabel === "string" ? data.periodLabel : "1 day");
@@ -406,6 +409,8 @@ export function IndexHeatmap({
     const id = window.setInterval(() => void load(heatmapRange, false), 3600_000);
     return () => window.clearInterval(id);
   }, [load, heatmapRange]);
+
+  useEffect(()=>{if(heatmapRange==="1d")return;let active=true;const refresh=async()=>{try{const r=await fetch(apiPath+"?range=1d",{cache:"no-store"});const d=await r.json();if(active&&r.ok&&d.range==="1d"&&Array.isArray(d.tree))setDailyTree(d.tree);}catch{/* keep latest daily snapshot until expired */}};void refresh();const timer=setInterval(refresh,3600000);return()=>{active=false;clearInterval(timer)}},[apiPath,heatmapRange]);
 
   const topMovers = useMemo(() => computeTopMovers(tree, TOP_MOVERS_PER_SIDE), [tree]);
 
@@ -515,6 +520,7 @@ export function IndexHeatmap({
         <span className="text-cyan-600 dark:text-cyan-400">cyan ring</span> = top {TOP_MOVERS_PER_SIDE} decliners
         this period. Yahoo Finance (quotes + spark for multi-day ranges).
       </p>
+      <DailyMovers tree={dailyTree} onSelect={onSelectSymbol}/>
     </section>
   );
 }
