@@ -11,7 +11,7 @@ import { CardNetworkLogo } from "@/components/CardNetworkLogo";
 import {useRakutenCardOffers} from "@/components/RakutenCardOffers";
 import {RAKUTEN_CARD_SOURCE,rakutenOfferForCard} from "@/lib/rakuten-card-offers";
 import {referralForCard} from "@/lib/card-referrals";
-import { netBonus, monthlySpendRequired, type CreditCardDto as CreditCard } from "@/lib/card-offers";
+import { netBonus, type CreditCardDto as CreditCard } from "@/lib/card-offers";
 type BizFilter = "all" | "personal" | "business";
 type RewardFilter = "all" | "travel" | "cashback";
 type SortKey = "net" | "value" | "fee" | "spend";
@@ -105,8 +105,6 @@ export default function CreditCardsPage() {
   );
 
   const [q, setQ] = useState("");
-  const [monthlySpend, setMonthlySpend] = useState("");
-  const budget = monthlySpend.trim() && Number.isFinite(Number(monthlySpend)) && Number(monthlySpend) >= 0 ? Number(monthlySpend) : null;
   const [biz, setBiz] = useState<BizFilter>("all");
   const [reward, setReward] = useState<RewardFilter>("all");
   const [sort, setSort] = useState<SortKey>("net");
@@ -185,10 +183,6 @@ export default function CreditCardsPage() {
         if (c.cashbackOrTravel === "travel") return false;
         if (c.cashbackOrTravel === "unknown") return false;
       }
-      if (!outdated && budget != null) {
-        const needed = monthlySpendRequired(c);
-        if (needed == null || needed > budget) return false;
-      }
       if (!outdated && maxFee !== "any") {
         const limit = Number(maxFee);
         const fee = c.annualFee ?? Infinity;
@@ -221,7 +215,7 @@ export default function CreditCardsPage() {
       );
     });
     return copy;
-  }, [cards, q, biz, reward, sort, maxFee, maxSpend, today, outdated, budget]);
+  }, [cards, q, biz, reward, sort, maxFee, maxSpend, today, outdated]);
 
   return (
     <main className="mx-auto min-w-0 max-w-6xl px-4 py-10 sm:px-6">
@@ -278,13 +272,8 @@ export default function CreditCardsPage() {
       <CardNews />
 
       <section className="mb-8 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/60 p-4">
-        <div className="mb-4 rounded-lg border p-3 dark:border-zinc-700">
-          <label className="block text-sm font-medium" htmlFor="monthly-spend">Normal eligible spending per month ($, optional)</label>
-          <input id="monthly-spend" type="number" min="0" step="1" value={monthlySpend} disabled={outdated} onChange={e=>setMonthlySpend(e.target.value)} placeholder="e.g. 1000" className="mt-1 w-full max-w-xs rounded-lg border bg-transparent p-2 dark:border-zinc-700" />
-          <p className="mt-1 text-xs text-slate-500">Filters to known offers whose minimum spending fits your existing budget over the stated earning window. Unknown or conditional offers are excluded while this filter is active. Do not spend extra or carry a balance for a bonus.</p>
-        </div>
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
+          <div className="min-w-0 flex-1 lg:min-w-[16rem]">
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
               Search
             </label>
@@ -296,7 +285,7 @@ export default function CreditCardsPage() {
               className="w-full rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-950/80 px-3 py-2 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-500 dark:placeholder:text-zinc-500 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:focus:ring-zinc-500"
             />
           </div>
-          <div className="flex flex-wrap gap-6">
+          <div className="flex flex-wrap items-end gap-3">
             <div>
               <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
                 Card type
@@ -352,37 +341,39 @@ export default function CreditCardsPage() {
               </div>
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
-                Max Annual Fee
+              <label htmlFor="max-card-fee" className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
+                Max fee
               </label>
               <select
+                id="max-card-fee" aria-label="Maximum annual fee"
                 disabled={outdated}
                 value={maxFee}
                 onChange={(e) => setMaxFee(e.target.value as typeof maxFee)}
-                className="rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-950/80 px-3 py-2 text-sm text-slate-800 dark:text-zinc-100 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:focus:ring-zinc-500"
+                className="w-24 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-950/80 px-3 py-2 text-sm text-slate-800 dark:text-zinc-100 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:focus:ring-zinc-500"
               >
                 <option value="any">Any</option>
-                <option value="0">$0 (No Fee)</option>
-                <option value="100">Up to $100</option>
-                <option value="250">Up to $250</option>
-                <option value="500">Up to $500</option>
+                <option value="0">$0</option>
+                <option value="100">$100</option>
+                <option value="250">$250</option>
+                <option value="500">$500</option>
               </select>
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
-                Max Min Spend
+              <label htmlFor="max-card-spend" title="Maximum required spending for the bonus" className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
+                Max spend
               </label>
               <select
+                id="max-card-spend" aria-label="Maximum required bonus spend"
                 disabled={outdated}
                 value={maxSpend}
                 onChange={(e) => setMaxSpend(e.target.value as typeof maxSpend)}
-                className="rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-950/80 px-3 py-2 text-sm text-slate-800 dark:text-zinc-100 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:focus:ring-zinc-500"
+                className="w-28 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-950/80 px-3 py-2 text-sm text-slate-800 dark:text-zinc-100 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:focus:ring-zinc-500"
               >
                 <option value="any">Any</option>
-                <option value="1000">Up to $1,000</option>
-                <option value="3000">Up to $3,000</option>
-                <option value="5000">Up to $5,000</option>
-                <option value="10000">Up to $10,000</option>
+                <option value="1000">$1,000</option>
+                <option value="3000">$3,000</option>
+                <option value="5000">$5,000</option>
+                <option value="10000">$10,000</option>
               </select>
             </div>
             <div>
