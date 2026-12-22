@@ -1,6 +1,7 @@
 "use client";
 
 import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
+import LifestyleCityIntro from "@/components/LifestyleCityIntro";
 import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { planBudget } from "@/lib/budget-plan";
@@ -161,6 +162,7 @@ export default function LifestylePage() {
   const [scenarios, setScenarios] = useState<{ id: string; name: string; updated_at: string }[]>([]);
   const [scenarioMsg, setScenarioMsg] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const incomeRef = useRef<HTMLInputElement>(null);
   const { user, ready, configured } = useSupabaseUser();
   const draftHydrating = useRef(false);
 
@@ -454,7 +456,7 @@ export default function LifestylePage() {
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-zinc-500">
               Annual Income
             </label>
-            <input type="number" aria-label="Annual income in USD" placeholder="e.g. 85000"
+            <input ref={incomeRef} type="number" aria-label="Annual income in USD" placeholder="e.g. 85000"
               min={1} max={100000000} value={income}
               onChange={e=>setIncome(e.target.value ? Number(e.target.value) : "")}
               className="w-full rounded-lg border border-slate-300 bg-transparent px-4 py-3 dark:border-zinc-700" />
@@ -508,6 +510,15 @@ export default function LifestylePage() {
           {areaOption && localSnapshot?<div className="mt-3 rounded-lg border p-3 text-xs dark:border-zinc-700"><div className="grid gap-2 sm:grid-cols-3"><p><strong>ZIP {areaOption.zip}</strong><br/>${fmt(areaOption.marketRent)}/mo typical asking rent</p><p><strong>City typical rent</strong><br/>{localSnapshot.cityRent?"$"+fmt(localSnapshot.cityRent)+"/mo":"Not available"}</p><p><strong>Rent difference</strong><br/>{localSnapshot.cityRent?`${((areaOption.marketRent/localSnapshot.cityRent-1)*100).toFixed(1)}% vs city`:"Not comparable"}</p></div><p className="mt-2 text-slate-500"><a href={ZORI_SOURCE} className="underline" target="_blank" rel="noreferrer">Zillow Research</a> · {localSnapshot.date} · <a href={ZORI_METHOD} className="underline" target="_blank" rel="noreferrer">All-home rent methodology</a>. {areaOption.areaSource&&<><a href={areaOption.areaSource} className="underline" target="_blank" rel="noreferrer">Example neighborhood location</a>. </>}The calculator adjusts modeled rent by the ZIP-to-city ratio only when both are available. Groceries, healthcare and other costs stay citywide; enter actual amounts below to refine them.</p></div>:<p className="mt-2 text-xs text-slate-500">{selectedCity.country!=="US"?"No verified neighborhood-level rent series for this city. You can name your neighborhood and enter your own rent after calculating.":neighborhoodErr&&neighborhoodSnapshot===null?neighborhoodErr:localSnapshot?.options.length?"Select an available ZIP for a market-based adjustment. Missing areas use the citywide default.":localSnapshot?"No matching ZIP rent observations; use the citywide estimate or a manual rent.":"Loading local market coverage…"}</p>}
         </div>}
       </div>
+
+      {!displayB && !loading && (
+        <LifestyleCityIntro onCitySelect={(cityId) => {
+          const city = CITIES.find((c) => c.id === cityId);
+          if (!city) return;
+          selectCity(city);
+          incomeRef.current?.focus();
+        }} />
+      )}
 
       {user && configured && (
         <div className="mt-6 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50/90 dark:bg-zinc-900/50 p-4">

@@ -5,6 +5,8 @@ import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CardNews } from "@/components/CardNews";
+import { CardTransferBadges, CardTransferGuide } from "@/components/CardTransferGuide";
+import { cardTransfer, cardTransferSearchText } from "@/lib/card-transfers";
 import { CardNetworkLogo } from "@/components/CardNetworkLogo";
 import {useRakutenCardOffers} from "@/components/RakutenCardOffers";
 import {RAKUTEN_CARD_SOURCE,rakutenOfferForCard} from "@/lib/rakuten-card-offers";
@@ -168,7 +170,8 @@ export default function CreditCardsPage() {
         const qq = q.trim().toLowerCase();
         if (
           !c.name.toLowerCase().includes(qq) &&
-          !c.issuer.toLowerCase().includes(qq)
+          !c.issuer.toLowerCase().includes(qq) &&
+          !cardTransferSearchText(cardTransfer(c)).includes(qq)
         )
           return false;
       }
@@ -289,7 +292,7 @@ export default function CreditCardsPage() {
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Card or issuer name…"
+              placeholder="Card, issuer, Hyatt, Star Alliance…"
               className="w-full rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-950/80 px-3 py-2 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-500 dark:placeholder:text-zinc-500 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:focus:ring-zinc-500"
             />
           </div>
@@ -468,6 +471,7 @@ export default function CreditCardsPage() {
                 <h2 className="text-lg font-semibold leading-snug text-slate-900 dark:text-white">
                   {c.name}
                 </h2>
+                <CardTransferBadges transfer={cardTransfer(c)} />
                 {!outdated && c.linkOnly && (
                   <p className="mt-3 text-sm">{c.linkOnly}</p>
                 )}
@@ -564,6 +568,7 @@ export default function CreditCardsPage() {
           No cards match your filters.
         </p>
       )}
+      <CardTransferGuide cards={cards} />
     </main>
   );
 }
