@@ -72,8 +72,8 @@ export default function Home() {
   const [report, setReport] = useState<StockReport | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [watchAddRequest, setWatchAddRequest] = useState(0);
-  const [leadersOpen, setLeadersOpen] = useState(false);
-  const [heatmapOpen, setHeatmapOpen] = useState(false);
+  const [leadersOpen, setLeadersOpen] = useState(true);
+  const [heatmapOpen, setHeatmapOpen] = useState(true);
   const [indexTab, setIndexTab] = useState<StocksIndexTab>("sp500");
 
   const indexConfig =
