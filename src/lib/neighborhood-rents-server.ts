@@ -20,6 +20,29 @@ const areaExamples:Record<string,Record<string,{label:string;areaSource:string}>
     "60647":{label:"Logan Square (example ZIP)",areaSource:"https://www.choosechicago.com/listing/logan-boulevard/"},
     "60605":{label:"South Loop (example ZIP)",areaSource:"https://www.choosechicago.com/listing/chicagos-lakefront-trail/"},
   },
+  nyc:{
+    "11211":{label:"Williamsburg (example ZIP)",areaSource:"https://www.nyc.gov/assets/hpd/downloads/pdfs/services/housing-choice-zip-codes.pdf"},
+    "11103":{label:"Astoria (example ZIP)",areaSource:"https://www.nyc.gov/assets/hpd/downloads/pdfs/services/housing-choice-zip-codes.pdf"},
+    "11372":{label:"Jackson Heights (example ZIP)",areaSource:"https://www.nyc.gov/site/communityboards/about/queens-boards.page"},
+  },
+  sf:{
+    "94110":{label:"Mission District / Mission (example ZIP)",areaSource:"https://media.api.sf.gov/documents/CCSFFreeCityAnnualReport2019-November2019_Distribute.pdf"},
+    "94109":{label:"Nob Hill (example ZIP)",areaSource:"https://media.api.sf.gov/documents/CCSFFreeCityAnnualReport2019-November2019_Distribute.pdf"},
+    "94122":{label:"Sunset District / Sunset (example ZIP)",areaSource:"https://media.api.sf.gov/documents/CCSFFreeCityAnnualReport2019-November2019_Distribute.pdf"},
+  },
+  boston:{
+    "02116":{label:"Back Bay (example ZIP)",areaSource:"https://www.boston.gov/neighborhood/back-bay"},
+    "02134":{label:"Allston (example ZIP)",areaSource:"https://www.boston.gov/neighborhood/allston"},
+    "02118":{label:"South End (example ZIP)",areaSource:"https://www.boston.gov/neighborhood/south-end"},
+  },
+  la:{
+    "90028":{label:"Hollywood (example ZIP)",areaSource:"https://cd4.lacity.gov/neighborhood/los-feliz-silver-lake/"},
+    "90039":{label:"Silver Lake (example ZIP)",areaSource:"https://cd4.lacity.gov/neighborhood/los-feliz-silver-lake/"},
+  },
+  seattle:{
+    "98122":{label:"Capitol Hill (example ZIP)",areaSource:"https://www.seattle.gov/documents/Departments/OPCD/OngoingInitiatives/UDistrictUrbanDesign/UDistrictRetailStudyAndStrategy2014.pdf"},
+    "98107":{label:"Ballard (example ZIP)",areaSource:"https://www.seattle.gov/documents/Departments/OPCD/OngoingInitiatives/UDistrictUrbanDesign/UDistrictRetailStudyAndStrategy2014.pdf"},
+  },
   dallas:{"75206":{label:"Lower Greenville (example ZIP)",areaSource:"https://www.visitdallas.com/blog/best-nightlife-in-dallas-bars-live-music-and-late-night-eats/"}},
 };
 export function getNeighborhoodRents(city:Pick<CityData,"id"|"name"|"stateCode"|"country">):NeighborhoodRentSnapshot {

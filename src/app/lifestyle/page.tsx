@@ -6,7 +6,8 @@ import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { planBudget } from "@/lib/budget-plan";
 import { getCategoryDetail, type CategoryDetail, type CategoryKey } from "@/lib/lifestyle-details";
-import { neighborhoodRentEstimate, neighborhoodNameExamples, neighborhoodPlaceholder, ZORI_SOURCE, ZORI_METHOD, type NeighborhoodRentSnapshot } from "@/lib/neighborhood-rents";
+import { neighborhoodRentEstimate, resolveNeighborhoodZip, neighborhoodNameExamples, neighborhoodPlaceholder, ZORI_SOURCE, ZORI_METHOD, type NeighborhoodRentSnapshot } from "@/lib/neighborhood-rents";
+import { internationalAreaNames, internationalNeighborhoodBenchmark, normalizeArea } from "@/lib/international-neighborhood-rents";
 import { equivalentSalary } from "@/lib/salary-equivalence";
 import { CITIES, computeBudget, stateCovered, rentSource, type CityData } from "@/lib/lifestyle-data";
 
@@ -309,7 +310,11 @@ export default function LifestylePage() {
     };void load();return()=>{active=false};
   },[neighborhoodCityId]);
   const localSnapshot=neighborhoodSnapshot?.cityId===selectedCity?.id?neighborhoodSnapshot:null;
-  const areaOption=localSnapshot?.options.find(x=>x.zip===neighborhoodZip);
+  const effectiveZip=neighborhoodZip||resolveNeighborhoodZip(localSnapshot,neighborhoodName);
+  const areaOption=localSnapshot?.options.find(x=>x.zip===effectiveZip);
+  const internationalArea=useMemo(()=>selectedCity?internationalNeighborhoodBenchmark(selectedCity.id,neighborhoodName,household):null,[selectedCity,neighborhoodName,household]);
+  const supportedNames=selectedCity?.country==="US"?(localSnapshot?.options??[]).flatMap(o=>o.label?[o.label.replace(" (example ZIP)","").split(" / ")[0]]:[]):internationalAreaNames(selectedCity?.id??"",household);
+  const matchingNames=supportedNames.filter(n=>!neighborhoodName||normalizeArea(n).includes(normalizeArea(neighborhoodName))).slice(0,6);
   const localExamples=selectedCity?neighborhoodNameExamples(selectedCity.id,localSnapshot):{names:[],source:null};
   const calculateCity = useCallback(async (city: CityData, annualIncome: number, size: number) => {
     setLoading(true);
@@ -368,8 +373,8 @@ export default function LifestylePage() {
   const otherCity = CITIES.find(c => c.id === compareId);
   const other = result && otherCity ? computeBudget(otherCity, result.income, result.household) : null;
   const bRaw = result && result.city.id === selectedCity?.id && result.income === income && result.household === household ? result.budget : null;
-  const areaEstimate=useMemo(()=>bRaw?neighborhoodRentEstimate(bRaw.rent,localSnapshot,neighborhoodZip):null,[bRaw,localSnapshot,neighborhoodZip]);
-  const adjustedRent=areaEstimate?.estimatedRent;
+  const areaEstimate=useMemo(()=>bRaw?neighborhoodRentEstimate(bRaw.rent,localSnapshot,effectiveZip):null,[bRaw,localSnapshot,effectiveZip]);
+  const adjustedRent=areaEstimate?.estimatedRent??(internationalArea&&bRaw?Math.round(bRaw.rent*internationalArea.ratio):undefined);
   const displayB = useMemo(() => {
     if (!bRaw) return null;
     return { ...bRaw, ...planBudget({...bRaw,rent:adjustedRent??bRaw.rent}, budgetOverrides) };
@@ -384,6 +389,10 @@ export default function LifestylePage() {
       rent.description=`Your plan: $${fmt(displayB.rent)}/mo. ${budgetOverrides.rent!==undefined?"Your own rent override takes priority.":"Uses a ZIP-based rent estimate."} The rental market reference is for all home sizes; it is not a direct quote for your bedroom count.`;
       rent.items.unshift({label:`ZIP ${areaEstimate.zip} typical asking rent (${areaEstimate.date})`,price:`$${fmt(areaEstimate.marketRent)}/mo`,note:`City typical rent: $${fmt(areaEstimate.cityRent)}/mo; ZIP is ${Math.abs((areaEstimate.ratio-1)*100).toFixed(1)}% ${areaEstimate.ratio>=1?"higher":"lower"}. ZIP boundaries may cross neighborhoods.`,href:ZORI_SOURCE},{label:"Neighborhood-adjusted modeled rent",price:`$${fmt(areaEstimate.estimatedRent)}/mo`,note:`City budget $${fmt(bRaw.rent)} × ZIP/city rent ratio; utilities remain separate, and a manual rent override wins.`});
     }
+    if(internationalArea && bRaw && adjustedRent!=null){
+      rent.description=`Your plan: $${fmt(displayB.rent)}/mo. ${budgetOverrides.rent!==undefined?"Your own rent override takes priority.":"Uses a district/ward rental-market adjustment."}`;
+      rent.items.unshift({label:internationalArea.area+" rent benchmark",price:internationalArea.reference,note:internationalArea.description+" · "+internationalArea.date,href:internationalArea.source},{label:"Neighborhood-adjusted modeled rent",price:`$${fmt(adjustedRent)}/mo`,note:`City model $${fmt(bRaw.rent)} × ${internationalArea.ratio.toFixed(3)}; other expenses are unchanged.`});
+    }
     return {
       rent,
       food: getCategoryDetail("food", selectedCity, displayB, household),
@@ -394,7 +403,7 @@ export default function LifestylePage() {
       personal: getCategoryDetail("personal", selectedCity, displayB, household),
       discretionary: getCategoryDetail("discretionary", selectedCity, displayB, household),
     };
-  }, [displayB, selectedCity, household, areaEstimate, bRaw, budgetOverrides.rent]);
+  }, [displayB, selectedCity, household, areaEstimate, bRaw, budgetOverrides.rent, internationalArea, adjustedRent]);
 
   const donutSlices: DonutSlice[] = displayB
     ? [
@@ -517,20 +526,21 @@ export default function LifestylePage() {
         </div>
         {selectedCity && <div className="mt-4 border-t border-slate-200 pt-4 dark:border-zinc-800">
           <h2 className="text-sm font-semibold">Refine by neighborhood (optional)</h2>
-          <p className="mt-1 text-xs text-slate-500">Choose an example neighborhood ZIP or enter a name and select its ZIP. The ZIP is a rental-market proxy, not an exact neighborhood boundary. {localExamples.source&&<a className="underline" href={localExamples.source} target="_blank" rel="noreferrer">Local area guide</a>}</p>
+          <p className="mt-1 text-xs text-slate-500">Enter a supported neighborhood or choose a suggested area. Matching rent data adjusts your budget immediately; ZIP and ward/district figures are proxies, not exact neighborhood averages. {localExamples.source&&<a className="underline" href={localExamples.source} target="_blank" rel="noreferrer">Local area guide</a>}</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-medium">Neighborhood name
-              <input aria-label="Neighborhood name" value={neighborhoodName} maxLength={100} list="neighborhood-example-names" onChange={e=>{const name=e.target.value;setNeighborhoodName(name);const matches=localSnapshot?.options.filter(o=>o.label?.replace(" (example ZIP)","").toLowerCase()===name.toLowerCase()||o.label?.replace(" (example ZIP)","").toLowerCase().split(" / ").includes(name.toLowerCase()));setNeighborhoodZip(matches?.length===1?matches[0].zip:"");}} placeholder={neighborhoodPlaceholder(selectedCity.id,selectedCity.name,localSnapshot)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-transparent p-2.5 text-sm dark:border-zinc-700"/>
-              <datalist id="neighborhood-example-names">{localExamples.names.map(name=><option key={name} value={name}/>)}</datalist>
+              <input aria-label="Neighborhood name" value={neighborhoodName} maxLength={100} list="neighborhood-example-names" onChange={e=>{setNeighborhoodName(e.target.value);setNeighborhoodZip("");}} placeholder={supportedNames.length?"e.g. "+supportedNames.slice(0,3).join(", "):neighborhoodPlaceholder(selectedCity.id,selectedCity.name,localSnapshot)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-transparent p-2.5 text-sm dark:border-zinc-700"/>
+              <datalist id="neighborhood-example-names">{[...new Set([...supportedNames,...localExamples.names])].map(name=><option key={name} value={name}/>)}</datalist>
             </label>
             {selectedCity.country==="US"&& <label className="text-xs font-medium">Neighborhood or ZIP with rent data
-              <select aria-label="Neighborhood or ZIP" value={neighborhoodZip} onChange={e=>{setNeighborhoodZip(e.target.value);const option=localSnapshot?.options.find(o=>o.zip===e.target.value);if(option?.label&&(!neighborhoodName||Boolean(areaOption?.label)))setNeighborhoodName(option.label.replace(" (example ZIP)",""));else if(!e.target.value)setNeighborhoodName("");}} className="mt-1 block w-full rounded-lg border border-slate-300 bg-transparent p-2.5 text-sm dark:border-zinc-700">
+              <select aria-label="Neighborhood or ZIP" value={effectiveZip} onChange={e=>{setNeighborhoodZip(e.target.value);const option=localSnapshot?.options.find(o=>o.zip===e.target.value);if(option?.label&&(!neighborhoodName||Boolean(areaOption?.label)))setNeighborhoodName(option.label.replace(" (example ZIP)",""));else if(!e.target.value)setNeighborhoodName("");}} className="mt-1 block w-full rounded-lg border border-slate-300 bg-transparent p-2.5 text-sm dark:border-zinc-700">
                 <option value="">Citywide baseline</option>
                 {(localSnapshot?.options??[]).map(o=><option key={o.zip} value={o.zip}>{o.label?o.label+" · ":""}{o.zip} · ${fmt(o.marketRent)}/mo</option>)}
               </select>
             </label>}
           </div>
-          {areaOption && localSnapshot?<div className="mt-3 rounded-lg border p-3 text-xs dark:border-zinc-700"><div className="grid gap-2 sm:grid-cols-3"><p><strong>ZIP {areaOption.zip}</strong><br/>${fmt(areaOption.marketRent)}/mo typical asking rent</p><p><strong>City typical rent</strong><br/>{localSnapshot.cityRent?"$"+fmt(localSnapshot.cityRent)+"/mo":"Not available"}</p><p><strong>Rent difference</strong><br/>{localSnapshot.cityRent?`${((areaOption.marketRent/localSnapshot.cityRent-1)*100).toFixed(1)}% vs city`:"Not comparable"}</p></div><p className="mt-2 text-slate-500"><a href={ZORI_SOURCE} className="underline" target="_blank" rel="noreferrer">Zillow Research</a> · {localSnapshot.date} · <a href={ZORI_METHOD} className="underline" target="_blank" rel="noreferrer">All-home rent methodology</a>. {areaOption.areaSource&&<><a href={areaOption.areaSource} className="underline" target="_blank" rel="noreferrer">Example neighborhood location</a>. </>}The calculator adjusts modeled rent by the ZIP-to-city ratio only when both are available. Groceries, healthcare and other costs stay citywide; enter actual amounts below to refine them.</p></div>:<p className="mt-2 text-xs text-slate-500">{selectedCity.country!=="US"?"No verified neighborhood-level rent series for this city. You can name your neighborhood and enter your own rent after calculating.":neighborhoodErr&&neighborhoodSnapshot===null?neighborhoodErr:localSnapshot?.options.length?"Select an available ZIP for a market-based adjustment. Missing areas use the citywide default.":localSnapshot?"No matching ZIP rent observations; use the citywide estimate or a manual rent.":"Loading local market coverage…"}</p>}
+          {matchingNames.length>0&&!areaOption&&!internationalArea&&<div className="mt-2 flex flex-wrap gap-1.5">{matchingNames.map(name=><button type="button" key={name} onClick={()=>{setNeighborhoodName(name);setNeighborhoodZip("");}} className="rounded-full border border-blue-200 px-2 py-1 text-xs text-blue-700 dark:border-blue-900 dark:text-blue-300">{name}</button>)}</div>}
+          {internationalArea?<div className="mt-3 rounded-lg border border-blue-200 p-3 text-xs dark:border-blue-900"><p className="font-semibold text-blue-700 dark:text-blue-300">Matched {internationalArea.area} · rent {Math.abs((internationalArea.ratio-1)*100).toFixed(1)}% {internationalArea.ratio>=1?"higher":"lower"} than benchmark</p><p className="mt-1">{internationalArea.reference}. {internationalArea.description} <a className="underline" href={internationalArea.source} target="_blank" rel="noreferrer">Source</a> · {internationalArea.date}. Other costs remain citywide. {budgetOverrides.rent!==undefined?"Manual rent override takes priority.":""}</p></div>:areaOption && localSnapshot?<div className="mt-3 rounded-lg border p-3 text-xs dark:border-zinc-700"><div className="grid gap-2 sm:grid-cols-3"><p><strong>ZIP {areaOption.zip}</strong><br/>${fmt(areaOption.marketRent)}/mo typical asking rent</p><p><strong>City typical rent</strong><br/>{localSnapshot.cityRent?"$"+fmt(localSnapshot.cityRent)+"/mo":"Not available"}</p><p><strong>Rent difference</strong><br/>{localSnapshot.cityRent?`${((areaOption.marketRent/localSnapshot.cityRent-1)*100).toFixed(1)}% vs city`:"Not comparable"}</p></div><p className="mt-2 text-slate-500"><a href={ZORI_SOURCE} className="underline" target="_blank" rel="noreferrer">Zillow Research</a> · {localSnapshot.date} · <a href={ZORI_METHOD} className="underline" target="_blank" rel="noreferrer">All-home rent methodology</a>. {areaOption.areaSource&&<><a href={areaOption.areaSource} className="underline" target="_blank" rel="noreferrer">Example neighborhood location</a>. </>}The calculator adjusts modeled rent by the ZIP-to-city ratio only when both are available. Groceries, healthcare and other costs stay citywide; enter actual amounts below to refine them.</p></div>:<p className="mt-2 text-xs text-slate-500">{selectedCity.country!=="US"?(neighborhoodName?"No verified rent benchmark matches this name and household size. Citywide rent remains active; enter your actual rent below after calculating.":supportedNames.length?"Choose a supported district or ward to adjust rent.":"No verified local rent benchmarks here; enter your actual rent after calculating."):neighborhoodErr&&neighborhoodSnapshot===null?neighborhoodErr:localSnapshot?.options.length?(neighborhoodName?"No unique verified match. Select a ZIP with rent data or choose a matching suggestion; rent stays citywide until matched.":"Select an available ZIP or named suggestion for a market-based adjustment."):localSnapshot?"No matching ZIP rent observations; use the citywide estimate or a manual rent.":"Loading local market coverage…"}</p>}
         </div>}
       </div>
 
@@ -674,8 +684,9 @@ export default function LifestylePage() {
         <div className="mt-8 space-y-6">
           <div className="space-y-2 text-sm">
             <p>{selectedCity && rentSource(selectedCity)}</p>
-            {areaEstimate&&<p className="font-medium">ZIP {neighborhoodZip} modeled rent: ${fmt(areaEstimate.estimatedRent)}/mo (city baseline ${fmt(bRaw.rent)} × {areaEstimate.ratio.toFixed(3)}). {budgetOverrides.rent!==undefined?"Your manual rent override takes priority.":"Other costs remain citywide."}</p>}
-            {neighborhoodName&&!areaEstimate&&<p className="text-slate-500">Neighborhood reference: {neighborhoodName}. No verified local adjustment applied; citywide basis remains active.</p>}
+            {areaEstimate&&<p className="font-medium">ZIP {effectiveZip} modeled rent: ${fmt(areaEstimate.estimatedRent)}/mo (city baseline ${fmt(bRaw.rent)} × {areaEstimate.ratio.toFixed(3)}). {budgetOverrides.rent!==undefined?"Your manual rent override takes priority.":"Other costs remain citywide."}</p>}
+            {internationalArea&&adjustedRent!=null&&<p className="font-medium">{internationalArea.area} modeled rent: ${fmt(adjustedRent)}/mo (city baseline ${fmt(bRaw.rent)} × {internationalArea.ratio.toFixed(3)}). {budgetOverrides.rent!==undefined?"Manual rent override takes priority.":"Other costs remain citywide."}</p>}
+            {neighborhoodName&&!areaEstimate&&!internationalArea&&<p className="text-slate-500">Neighborhood reference: {neighborhoodName}. No verified local adjustment applied; citywide basis remains active.</p>}
             <p>{result.city.country === "US" ? "2026 single wage earner. Household size changes costs only. State and local taxes are approximate." : "Illustrative flat 30% tax assumption for international cities. Local tax law is not modeled."}</p>
             {!bRaw.stateCovered && <p role="alert" className="font-semibold text-amber-700 dark:text-amber-400">State tax is unavailable. Take-home and savings exclude it and may be overstated.</p>}
             <p>By default, half the surplus goes to savings. Set your discretionary spending below to change the split.</p>
@@ -689,7 +700,7 @@ export default function LifestylePage() {
                   ? result.city.state
                   : COUNTRY_NAMES[result.city.country] ?? result.city.country}
               </h2>
-              {(neighborhoodName||neighborhoodZip)&&<p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">{neighborhoodName||"ZIP area"}{neighborhoodZip?` · ZIP ${neighborhoodZip}`:""}</p>}
+              {(neighborhoodName||effectiveZip)&&<p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">{neighborhoodName||"ZIP area"}{effectiveZip?` · ZIP ${effectiveZip}`:""}</p>}
               <p className="mt-1 font-mono text-sm text-slate-600 dark:text-zinc-400">
                 ${fmt(result.income)}/yr gross · {result.household}{" "}
                 {result.household === 1 ? "person" : "people"}

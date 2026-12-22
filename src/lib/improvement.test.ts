@@ -261,3 +261,26 @@ it("attaches referral and portal awards only to matching card products",()=>{
  expect(referralForCard({issuer:"Citi",name:"Strata Premier",isBusinessCard:false})).toBeNull();
  expect(referralForCard({issuer:"Chase",name:"Sapphire Reserve Business",isBusinessCard:true})).toBeNull();
 });
+
+import { resolveNeighborhoodZip } from "./neighborhood-rents";
+import { internationalNeighborhoodBenchmark } from "./international-neighborhood-rents";
+it("matches typed named areas and exact ZIPs without guessing ambiguous names",()=>{
+ const mad=getNeighborhoodRents(city("madison-wi"));
+ expect(resolveNeighborhoodZip(mad,"  Willy Street ")).toBe("53703");
+ expect(resolveNeighborhoodZip(mad,"near west")).toBe("");
+ expect(resolveNeighborhoodZip(mad,"53704")).toBe("53704");
+ expect(resolveNeighborhoodZip(mad,"Shinjuku")).toBe("");
+ expect(resolveNeighborhoodZip(getNeighborhoodRents(city("nyc")),"Williamsburg")).toBe("11211");
+ expect(resolveNeighborhoodZip(getNeighborhoodRents(city("sf")),"Mission District")).toBe("94110");
+});
+it("uses verified district benchmark ratios for supported international areas only",()=>{
+ const shibuya=internationalNeighborhoodBenchmark("tokyo","Shibuya-ku",1)!;
+ const meguro=internationalNeighborhoodBenchmark("tokyo","Nakameguro",1)!;
+ expect(shibuya.ratio).toBeGreaterThan(1);
+ expect(meguro.area).toBe("Meguro ward");
+ expect(internationalNeighborhoodBenchmark("tokyo","Adachi",1)!.ratio).toBeLessThan(1);
+ expect(internationalNeighborhoodBenchmark("seoul","Gangnam",1)!.ratio).toBeCloseTo(970000/700000);
+ expect(internationalNeighborhoodBenchmark("seoul","Hongdae",1)!.ratio).toBe(1.08);
+ expect(internationalNeighborhoodBenchmark("seoul","Gangnam",4)).toBeNull();
+ expect(internationalNeighborhoodBenchmark("paris","Shibuya",1)).toBeNull();
+});

@@ -1,3 +1,4 @@
+import {normalizeArea} from "./international-neighborhood-rents";
 export type NeighborhoodRentOption = { zip: string; marketRent: number; label?: string; areaSource?: string };
 export type NeighborhoodRentSnapshot = { cityId: string; date: string; cityRent: number | null; options: NeighborhoodRentOption[] };
 export const ZORI_SOURCE = "https://www.zillow.com/research/data/";
@@ -36,4 +37,11 @@ export function neighborhoodNameExamples(cityId:string,snapshot:NeighborhoodRent
 export function neighborhoodPlaceholder(cityId:string,cityName:string,snapshot:NeighborhoodRentSnapshot|null){
   const names=neighborhoodNameExamples(cityId,snapshot).names.slice(0,3).map(n=>n.split(" / ")[0]);
   return names.length?"e.g. "+names.join(", "):"Neighborhood in "+cityName;
+}
+
+/** Only unambiguous named proxies or ZIPs from the selected city's dataset qualify. */
+export function resolveNeighborhoodZip(snapshot: NeighborhoodRentSnapshot|null,name:string){
+ const q=normalizeArea(name);if(!q||!snapshot)return "";
+ const matches=snapshot.options.filter(o=>o.zip===q||o.label?.replace(" (example ZIP)","").split(" / ").some(x=>normalizeArea(x)===q)||normalizeArea(o.label?.replace(" (example ZIP)","")??"")===q);
+ return matches.length===1?matches[0].zip:"";
 }
