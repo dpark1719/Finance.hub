@@ -157,3 +157,27 @@ describe("Daily market catalysts",()=>{
    expect(assessCatalyst([n("Earnings announcement is next week","A")],t,"up").theme).toBeNull();
  });
 });
+
+import {getNeighborhoodRents} from "./neighborhood-rents-server";
+import {neighborhoodRentEstimate} from "./neighborhood-rents";
+import {planBudget} from "./budget-plan";
+describe("Neighborhood rent benchmarks",()=>{
+ it("uses same-month observed ZIP and city rents to adjust a modeled bedroom rent",()=>{
+  const s=getNeighborhoodRents(city("madison-wi"));
+  expect(s.date).toBe("2026-11-30");expect(s.cityRent).toBe(2006);
+  expect(s.options.find(x=>x.zip==="53703")).toMatchObject({marketRent:2083,label:"Downtown / Willy Street (example ZIP)"});
+  const estimate=neighborhoodRentEstimate(1364,s,"53703")!;
+  expect(estimate.estimatedRent).toBe(Math.round(1364*2083/2006));
+  expect(neighborhoodRentEstimate(1364,s,"53704")?.estimatedRent).toBeLessThan(1364);
+ });
+ it("never applies a ZIP outside the selected city or fabricates international data",()=>{
+  expect(neighborhoodRentEstimate(1000,getNeighborhoodRents(city("madison-wi")),"60657")).toBeNull();
+  expect(getNeighborhoodRents(city("tokyo")).options).toEqual([]);
+  expect(neighborhoodRentEstimate(1000,{cityId:"x",date:"2026-11-30",cityRent:null,options:[{zip:"00001",marketRent:2000}]},"00001")).toBeNull();
+ });
+ it("manual rent overrides beat the neighborhood estimate",()=>{
+  const b=computeBudget(city("madison-wi"),100000,1);
+  const rent=neighborhoodRentEstimate(b.rent,getNeighborhoodRents(city("madison-wi")),"53703")!.estimatedRent;
+  expect(planBudget({...b,rent},{rent:999}).rent).toBe(999);
+ });
+});

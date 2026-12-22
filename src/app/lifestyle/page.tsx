@@ -5,6 +5,7 @@ import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { planBudget } from "@/lib/budget-plan";
 import { getCategoryDetail, type CategoryDetail, type CategoryKey } from "@/lib/lifestyle-details";
+import { neighborhoodRentEstimate, ZORI_SOURCE, ZORI_METHOD, type NeighborhoodRentSnapshot } from "@/lib/neighborhood-rents";
 import { equivalentSalary } from "@/lib/salary-equivalence";
 import { CITIES, computeBudget, stateCovered, rentSource, type CityData } from "@/lib/lifestyle-data";
 
@@ -144,6 +145,10 @@ function DonutChart({ slices, center }: { slices: DonutSlice[]; center: string }
 export default function LifestylePage() {
   const [cityQuery, setCityQuery] = useState("");
   const [selectedCity, setSelectedCity] = useState<CityData | null>(null);
+  const [neighborhoodName,setNeighborhoodName]=useState("");
+  const [neighborhoodZip,setNeighborhoodZip]=useState("");
+  const [neighborhoodSnapshot,setNeighborhoodSnapshot]=useState<NeighborhoodRentSnapshot|null>(null);
+  const [neighborhoodErr,setNeighborhoodErr]=useState("");
   const [income, setIncome] = useState<number | "">("");
   const [household, setHousehold] = useState(1);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -204,6 +209,8 @@ export default function LifestylePage() {
             );
           }
         }
+        setNeighborhoodName(typeof p.neighborhoodName==="string"?p.neighborhoodName.slice(0,100):"");
+        setNeighborhoodZip(typeof p.neighborhoodZip==="string"?p.neighborhoodZip:"");
         if (typeof p.income === "number" && Number.isFinite(p.income)) setIncome(p.income);
         if (p.income === "" || p.income === null) setIncome("");
         if (typeof p.household === "number") setHousehold(Math.min(6, Math.max(1, p.household)));
@@ -240,6 +247,7 @@ export default function LifestylePage() {
     saveDraft({
       cityQuery,
       cityId: selectedCity?.id ?? null,
+      neighborhoodName,neighborhoodZip,
       income,
       household,
       expandedRows: [...expandedRows],
@@ -248,6 +256,7 @@ export default function LifestylePage() {
   }, [
     cityQuery,
     selectedCity,
+    neighborhoodName,neighborhoodZip,
     income,
     household,
     expandedRows,
@@ -279,11 +288,23 @@ export default function LifestylePage() {
   const selectCity = useCallback((c: CityData) => {
     setBudgetOverrides({});
     setCompareId("");
+    setNeighborhoodName("");setNeighborhoodZip("");
     setSelectedCity(c);
     setCityQuery(cityLabel(c));
     setShowDropdown(false);
   }, [cityLabel]);
 
+  const neighborhoodCityId=selectedCity?.id??"";
+  useEffect(()=>{
+    if(!neighborhoodCityId)return;
+    let active=true;
+    const load=async()=>{
+      try{const r=await fetch("/api/lifestyle/neighborhoods?city="+encodeURIComponent(neighborhoodCityId));if(!r.ok)throw Error("Neighborhood data unavailable");const d=await r.json() as NeighborhoodRentSnapshot;if(active&&d.cityId===neighborhoodCityId){setNeighborhoodSnapshot(d);setNeighborhoodErr("");}}
+      catch{if(active){setNeighborhoodSnapshot(null);setNeighborhoodErr("Neighborhood data unavailable. Citywide estimates remain active.");}}
+    };void load();return()=>{active=false};
+  },[neighborhoodCityId]);
+  const localSnapshot=neighborhoodSnapshot?.cityId===selectedCity?.id?neighborhoodSnapshot:null;
+  const areaOption=localSnapshot?.options.find(x=>x.zip===neighborhoodZip);
   const calculate = useCallback(async () => {
     if (!selectedCity || !income) return;
     setLoading(true);
@@ -321,17 +342,24 @@ export default function LifestylePage() {
   const otherCity = CITIES.find(c => c.id === compareId);
   const other = result && otherCity ? computeBudget(otherCity, result.income, result.household) : null;
   const bRaw = result && result.city.id === selectedCity?.id && result.income === income && result.household === household ? result.budget : null;
+  const areaEstimate=useMemo(()=>bRaw?neighborhoodRentEstimate(bRaw.rent,localSnapshot,neighborhoodZip):null,[bRaw,localSnapshot,neighborhoodZip]);
+  const adjustedRent=areaEstimate?.estimatedRent;
   const displayB = useMemo(() => {
     if (!bRaw) return null;
-    return { ...bRaw, ...planBudget(bRaw, budgetOverrides) };
-  }, [bRaw, budgetOverrides]);
+    return { ...bRaw, ...planBudget({...bRaw,rent:adjustedRent??bRaw.rent}, budgetOverrides) };
+  }, [bRaw, budgetOverrides, adjustedRent]);
 
   const equivalent = useMemo(() => otherCity && displayB && selectedCity && stateCovered(selectedCity) ? equivalentSalary(otherCity, household, displayB.afterEssentials) : null, [otherCity, displayB, selectedCity, household]);
 
   const details = useMemo(() => {
     if (!displayB || !selectedCity) return null;
+    const rent=getCategoryDetail("rent",selectedCity,displayB,household);
+    if(areaEstimate && bRaw){
+      rent.description=`Your plan: $${fmt(displayB.rent)}/mo. ${budgetOverrides.rent!==undefined?"Your own rent override takes priority.":"Uses a ZIP-based rent estimate."} The rental market reference is for all home sizes; it is not a direct quote for your bedroom count.`;
+      rent.items.unshift({label:`ZIP ${areaEstimate.zip} typical asking rent (${areaEstimate.date})`,price:`$${fmt(areaEstimate.marketRent)}/mo`,note:`City typical rent: $${fmt(areaEstimate.cityRent)}/mo; ZIP is ${Math.abs((areaEstimate.ratio-1)*100).toFixed(1)}% ${areaEstimate.ratio>=1?"higher":"lower"}. ZIP boundaries may cross neighborhoods.`,href:ZORI_SOURCE},{label:"Neighborhood-adjusted modeled rent",price:`$${fmt(areaEstimate.estimatedRent)}/mo`,note:`City budget $${fmt(bRaw.rent)} × ZIP/city rent ratio; utilities remain separate, and a manual rent override wins.`});
+    }
     return {
-      rent: getCategoryDetail("rent", selectedCity, displayB, household),
+      rent,
       food: getCategoryDetail("food", selectedCity, displayB, household),
       transport: getCategoryDetail("transport", selectedCity, displayB, household),
       healthcare: getCategoryDetail("healthcare", selectedCity, displayB, household),
@@ -340,7 +368,7 @@ export default function LifestylePage() {
       personal: getCategoryDetail("personal", selectedCity, displayB, household),
       discretionary: getCategoryDetail("discretionary", selectedCity, displayB, household),
     };
-  }, [displayB, selectedCity, household]);
+  }, [displayB, selectedCity, household, areaEstimate, bRaw, budgetOverrides.rent]);
 
   const donutSlices: DonutSlice[] = displayB
     ? [
@@ -392,6 +420,7 @@ export default function LifestylePage() {
               onChange={(e) => {
                 setCityQuery(e.target.value);
                 setSelectedCity(null);
+                setNeighborhoodName("");setNeighborhoodZip("");setNeighborhoodErr("");
                 setShowDropdown(true);
               }}
               onFocus={() => setShowDropdown(true)}
@@ -460,6 +489,23 @@ export default function LifestylePage() {
             </button>
           </div>
         </div>
+        {selectedCity && <div className="mt-4 border-t border-slate-200 pt-4 dark:border-zinc-800">
+          <h2 className="text-sm font-semibold">Refine by neighborhood (optional)</h2>
+          <p className="mt-1 text-xs text-slate-500">Choose an example neighborhood ZIP or enter a name and select its ZIP. The ZIP is a rental-market proxy, not an exact neighborhood boundary.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-medium">Neighborhood name
+              <input aria-label="Neighborhood name" value={neighborhoodName} maxLength={100} list="neighborhood-example-names" onChange={e=>{const name=e.target.value;setNeighborhoodName(name);const match=localSnapshot?.options.find(o=>o.label?.replace(" (example ZIP)","").toLowerCase()===name.toLowerCase()||o.label?.replace(" (example ZIP)","").toLowerCase().split(" / ").includes(name.toLowerCase()));setNeighborhoodZip(match?.zip??"");}} placeholder="e.g. Downtown, Lakeview, Shinjuku" className="mt-1 block w-full rounded-lg border border-slate-300 bg-transparent p-2.5 text-sm dark:border-zinc-700"/>
+              <datalist id="neighborhood-example-names">{localSnapshot?.options.filter(o=>o.label).map(o=><option key={o.zip} value={o.label!.replace(" (example ZIP)","")}/>)}</datalist>
+            </label>
+            {selectedCity.country==="US"&& <label className="text-xs font-medium">Neighborhood or ZIP with rent data
+              <select aria-label="Neighborhood or ZIP" value={neighborhoodZip} onChange={e=>{setNeighborhoodZip(e.target.value);const option=localSnapshot?.options.find(o=>o.zip===e.target.value);if(option?.label&&(!neighborhoodName||Boolean(areaOption?.label)))setNeighborhoodName(option.label.replace(" (example ZIP)",""));else if(!e.target.value)setNeighborhoodName("");}} className="mt-1 block w-full rounded-lg border border-slate-300 bg-transparent p-2.5 text-sm dark:border-zinc-700">
+                <option value="">Citywide baseline</option>
+                {(localSnapshot?.options??[]).map(o=><option key={o.zip} value={o.zip}>{o.label?o.label+" · ":""}{o.zip} · ${fmt(o.marketRent)}/mo</option>)}
+              </select>
+            </label>}
+          </div>
+          {areaOption && localSnapshot?<div className="mt-3 rounded-lg border p-3 text-xs dark:border-zinc-700"><div className="grid gap-2 sm:grid-cols-3"><p><strong>ZIP {areaOption.zip}</strong><br/>${fmt(areaOption.marketRent)}/mo typical asking rent</p><p><strong>City typical rent</strong><br/>{localSnapshot.cityRent?"$"+fmt(localSnapshot.cityRent)+"/mo":"Not available"}</p><p><strong>Rent difference</strong><br/>{localSnapshot.cityRent?`${((areaOption.marketRent/localSnapshot.cityRent-1)*100).toFixed(1)}% vs city`:"Not comparable"}</p></div><p className="mt-2 text-slate-500"><a href={ZORI_SOURCE} className="underline" target="_blank" rel="noreferrer">Zillow Research</a> · {localSnapshot.date} · <a href={ZORI_METHOD} className="underline" target="_blank" rel="noreferrer">All-home rent methodology</a>. {areaOption.areaSource&&<><a href={areaOption.areaSource} className="underline" target="_blank" rel="noreferrer">Example neighborhood location</a>. </>}The calculator adjusts modeled rent by the ZIP-to-city ratio only when both are available. Groceries, healthcare and other costs stay citywide; enter actual amounts below to refine them.</p></div>:<p className="mt-2 text-xs text-slate-500">{selectedCity.country!=="US"?"No verified neighborhood-level rent series for this city. You can name your neighborhood and enter your own rent after calculating.":neighborhoodErr&&neighborhoodSnapshot===null?neighborhoodErr:localSnapshot?.options.length?"Select an available ZIP for a market-based adjustment. Missing areas use the citywide default.":localSnapshot?"No matching ZIP rent observations; use the citywide estimate or a manual rent.":"Loading local market coverage…"}</p>}
+        </div>}
       </div>
 
       {user && configured && (
@@ -485,6 +531,7 @@ export default function LifestylePage() {
                 const payload = {
                   cityQuery,
                   cityId: selectedCity?.id ?? null,
+                  neighborhoodName,neighborhoodZip,
                   income,
                   household,
                   expandedRows: [...expandedRows],
@@ -538,6 +585,8 @@ export default function LifestylePage() {
                           );
                         }
                       }
+                      setNeighborhoodName(typeof p.neighborhoodName==="string"?p.neighborhoodName.slice(0,100):"");
+                      setNeighborhoodZip(typeof p.neighborhoodZip==="string"?p.neighborhoodZip:"");
                       if (typeof p.income === "number") setIncome(p.income);
                       if (p.income === "" || p.income === null) setIncome("");
                       if (typeof p.household === "number") setHousehold(Math.min(6, Math.max(1, p.household)));
@@ -590,6 +639,8 @@ export default function LifestylePage() {
         <div className="mt-8 space-y-6">
           <div className="space-y-2 text-sm">
             <p>{selectedCity && rentSource(selectedCity)}</p>
+            {areaEstimate&&<p className="font-medium">ZIP {neighborhoodZip} modeled rent: ${fmt(areaEstimate.estimatedRent)}/mo (city baseline ${fmt(bRaw.rent)} × {areaEstimate.ratio.toFixed(3)}). {budgetOverrides.rent!==undefined?"Your manual rent override takes priority.":"Other costs remain citywide."}</p>}
+            {neighborhoodName&&!areaEstimate&&<p className="text-slate-500">Neighborhood reference: {neighborhoodName}. No verified local adjustment applied; citywide basis remains active.</p>}
             <p>{result.city.country === "US" ? "2026 single wage earner. Household size changes costs only. State and local taxes are approximate." : "Illustrative flat 30% tax assumption for international cities. Local tax law is not modeled."}</p>
             {!bRaw.stateCovered && <p role="alert" className="font-semibold text-amber-700 dark:text-amber-400">State tax is unavailable. Take-home and savings exclude it and may be overstated.</p>}
             <p>By default, half the surplus goes to savings. Set your discretionary spending below to change the split.</p>
@@ -603,6 +654,7 @@ export default function LifestylePage() {
                   ? result.city.state
                   : COUNTRY_NAMES[result.city.country] ?? result.city.country}
               </h2>
+              {(neighborhoodName||neighborhoodZip)&&<p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">{neighborhoodName||"ZIP area"}{neighborhoodZip?` · ZIP ${neighborhoodZip}`:""}</p>}
               <p className="mt-1 font-mono text-sm text-slate-600 dark:text-zinc-400">
                 ${fmt(result.income)}/yr gross · {result.household}{" "}
                 {result.household === 1 ? "person" : "people"}
@@ -671,7 +723,7 @@ export default function LifestylePage() {
                       type="number"
                       min={0}
                       step={1}
-                      placeholder="API value"
+                      placeholder={key==="rent"&&adjustedRent!=null?String(adjustedRent):"City default"}
                       value={budgetOverrides[key] !== undefined ? budgetOverrides[key] : ""}
                       onChange={(e) => {
                         const v = e.target.value;
