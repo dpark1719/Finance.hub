@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CardNews } from "@/components/CardNews";
 import { CardTransferBadges, CardTransferGuide } from "@/components/CardTransferGuide";
-import { cardTransfer, cardTransferSearchText } from "@/lib/card-transfers";
+import { CardTagFilter } from "@/components/CardTagFilter";
+import { cardTransfer, cardTransferSearchText, availableCardTags, matchesCardTags } from "@/lib/card-transfers";
 import { CardNetworkLogo } from "@/components/CardNetworkLogo";
 import {useRakutenCardOffers} from "@/components/RakutenCardOffers";
 import {RAKUTEN_CARD_SOURCE,rakutenOfferForCard} from "@/lib/rakuten-card-offers";
@@ -105,6 +106,7 @@ export default function CreditCardsPage() {
   );
 
   const [q, setQ] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [biz, setBiz] = useState<BizFilter>("all");
   const [reward, setReward] = useState<RewardFilter>("all");
   const [sort, setSort] = useState<SortKey>("net");
@@ -161,6 +163,7 @@ export default function CreditCardsPage() {
     !Number.isFinite(Date.parse(sourceDate)) ||
     Date.now() - Date.parse(sourceDate) > 30 * 86400000;
   const today = new Date().toISOString().slice(0, 10);
+  const tagOptions = useMemo(() => availableCardTags(cards.filter(card => !card.expires || card.expires >= today)), [cards, today]);
   const filtered = useMemo(() => {
     const list = cards.filter((c) => {
       if (c.expires && c.expires < today) return false;
@@ -173,6 +176,7 @@ export default function CreditCardsPage() {
         )
           return false;
       }
+      if (!matchesCardTags(cardTransfer(c), selectedTags)) return false;
       if (biz === "personal" && c.isBusinessCard) return false;
       if (biz === "business" && !c.isBusinessCard) return false;
       if (reward === "travel") {
@@ -215,7 +219,7 @@ export default function CreditCardsPage() {
       );
     });
     return copy;
-  }, [cards, q, biz, reward, sort, maxFee, maxSpend, today, outdated]);
+  }, [cards, q, biz, reward, sort, maxFee, maxSpend, today, outdated, selectedTags]);
 
   return (
     <main className="mx-auto min-w-0 max-w-6xl px-4 py-10 sm:px-6">
@@ -273,7 +277,8 @@ export default function CreditCardsPage() {
 
       <section className="mb-8 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/60 p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
-          <div className="min-w-0 flex-1 lg:min-w-[16rem]">
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1">
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
               Search
             </label>
@@ -284,6 +289,8 @@ export default function CreditCardsPage() {
               placeholder="Card, issuer, Hyatt, Star Alliance…"
               className="w-full rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-950/80 px-3 py-2 text-sm text-slate-800 dark:text-zinc-100 placeholder:text-slate-500 dark:placeholder:text-zinc-500 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:focus:ring-zinc-500"
             />
+          </div>
+          <CardTagFilter options={tagOptions} selected={selectedTags} onChange={setSelectedTags} />
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <div>

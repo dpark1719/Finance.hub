@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {cardTransfer,cardTransferTags,cardTransferSearchText,TRANSFER_PROGRAMS} from "./card-transfers";
+import {cardTransfer,cardTransferTags,cardTransferSearchText,TRANSFER_PROGRAMS,availableCardTags,matchesCardTags} from "./card-transfers";
 describe("card travel partner eligibility",()=>{
  it("separates Chase direct transfers, conditional pooling and nontransferable Ink Premier",()=>{
   const sapphire=cardTransfer({issuer:"Chase",name:"Sapphire Preferred"});
@@ -24,6 +24,26 @@ describe("card travel partner eligibility",()=>{
   expect(c.note).toContain("reduced ratios");
   expect(c.partners.some(p=>p.name==="American AAdvantage")).toBe(true);
   expect(cardTransfer({issuer:"Citi",name:"AT&T Points Plus"}).partners.some(p=>p.name==="American AAdvantage")).toBe(false);
+ });
+ it("offers deduplicated tags from the current card catalog and searches visible eligibility labels",()=>{
+  const cards=[{issuer:"Chase",name:"Sapphire Preferred"},{issuer:"Chase",name:"Freedom Unlimited"},{issuer:"Chase",name:"World of Hyatt"},{issuer:"American Express",name:"Blue Cash Everyday"}];
+  const tags=availableCardTags(cards);
+  expect(tags.filter(t=>t.id==="partner:World of Hyatt")).toHaveLength(1);
+  expect(tags.map(t=>t.id)).toEqual(expect.arrayContaining(["status:direct","status:pool","status:loyalty","status:none","alliance:Star Alliance","partner:United MileagePlus","ecosystem:Chase Ultimate Rewards"]));
+  expect(cardTransferSearchText(cardTransfer(cards[1]))).toContain("combine first");
+ });
+ it("combines partner/alliances with any selected eligibility type without attributing direct transfers to co-brands or pooled rewards",()=>{
+  const sapphire=cardTransfer({issuer:"Chase",name:"Sapphire Preferred"});
+  const freedom=cardTransfer({issuer:"Chase",name:"Freedom Unlimited"});
+  const hyatt=cardTransfer({issuer:"Chase",name:"World of Hyatt"});
+  const directHyatt=["status:direct","partner:World of Hyatt"];
+  expect(matchesCardTags(sapphire,directHyatt)).toBe(true);
+  expect(matchesCardTags(freedom,directHyatt)).toBe(false);
+  expect(matchesCardTags(hyatt,directHyatt)).toBe(false);
+  expect(matchesCardTags(freedom,[...directHyatt,"status:pool"])).toBe(true);
+  expect(matchesCardTags(hyatt,["partner:World of Hyatt","alliance:Star Alliance"])).toBe(false);
+  expect(matchesCardTags(sapphire,["partner:World of Hyatt","alliance:Star Alliance"])).toBe(true);
+  expect(matchesCardTags(hyatt,[])).toBe(true);
  });
  it("resolves Bilt, Amex and Venture hotel tags and searchable airline names",()=>{
   expect(cardTransferTags(cardTransfer({issuer:"Wells Fargo",name:"Bilt Blue"}))).toContain("World of Hyatt");

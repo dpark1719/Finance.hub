@@ -1,6 +1,6 @@
 "use client";
 import {useState} from "react";
-import {ALLIANCES,TRANSFERS_CHECKED,TRANSFER_PROGRAMS,cardTransfer,cardTransferTags,type CardTransfer,type Partner} from "@/lib/card-transfers";
+import {ALLIANCES,TRANSFERS_CHECKED,TRANSFER_PROGRAMS,cardTransfer,cardTransferTags,TRANSFER_STATUS_LABELS,type CardTransfer,type Partner} from "@/lib/card-transfers";
 import type {CreditCardDto} from "@/lib/card-offers";
 const styles="rounded-full border px-2 py-0.5 text-[11px] leading-5";
 const linkStyle="underline text-blue-700 dark:text-blue-300";
@@ -39,7 +39,7 @@ export function CardTransferGuide({cards}:{cards:CreditCardDto[]}){
  </section>;
 }
 export function CardTransferBadges({transfer}:{transfer:CardTransfer}){
- const status={direct:"Direct transfers",pool:"Combine first",loyalty:"Co-branded rewards",none:"No verified direct transfer"}[transfer.kind];
+ const status=TRANSFER_STATUS_LABELS[transfer.kind];
  const tags=cardTransferTags(transfer);
  if(transfer.kind==="none")return <div className="mt-2 text-xs text-slate-500" title={transfer.note}>{transfer.label}</div>;
  return <div className="mt-3">

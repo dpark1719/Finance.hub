@@ -119,5 +119,44 @@ export function cardTransferTags(c:CardTransfer):string[]{
  return c.kind==="loyalty"?alliances:[...alliances,...hotelNames];
 }
 export function cardTransferSearchText(c:CardTransfer):string{
- return [c.label,c.kind,...cardTransferTags(c),...c.partners.map(p=>p.name)].join(" ").toLowerCase();
+ return [c.label,c.kind,...cardTagOptions(c).map(t=>t.label)].join(" ").toLowerCase();
+}
+
+export const TRANSFER_STATUS_LABELS = {
+ direct: "Direct transfers",
+ pool: "Combine first",
+ loyalty: "Co-branded rewards",
+ none: "No verified direct transfer",
+} as const;
+
+export type CardTagGroup = "Transfer eligibility" | "Airline alliances" | "Hotel & other programs" | "Airline programs" | "Rewards ecosystems";
+export type CardTagOption = { id: string; label: string; group: CardTagGroup };
+
+/** Include the displayed badges as well as the individual programs shown in the expanded card. */
+export function cardTagOptions(transfer: CardTransfer): CardTagOption[] {
+ const tags: CardTagOption[] = [{id: `status:${transfer.kind}`, label: TRANSFER_STATUS_LABELS[transfer.kind], group:"Transfer eligibility"}];
+ if (transfer.kind === "none") return tags;
+ if (transfer.kind !== "loyalty") tags.push({id:`ecosystem:${transfer.label}`, label:transfer.label, group:"Rewards ecosystems"});
+ for (const name of new Set(transfer.partners.flatMap(p => p.alliance ? [p.alliance] : []))) {
+  tags.push({id:`alliance:${name}`, label:name, group:"Airline alliances"});
+ }
+ for (const p of transfer.partners) {
+  tags.push({id:`partner:${p.name}`, label:p.name, group:p.type==="airline"?"Airline programs":"Hotel & other programs"});
+ }
+ return tags;
+}
+
+export const CARD_TAG_GROUPS: CardTagGroup[] = ["Transfer eligibility", "Airline alliances", "Hotel & other programs", "Rewards ecosystems", "Airline programs"];
+
+export function availableCardTags(cards: CardIdentity[]): CardTagOption[] {
+ const unique = new Map<string, CardTagOption>();
+ for (const c of cards) for (const tag of cardTagOptions(cardTransfer(c))) unique.set(tag.id, tag);
+ return [...unique.values()].sort((a,b) => CARD_TAG_GROUPS.indexOf(a.group)-CARD_TAG_GROUPS.indexOf(b.group) || a.label.localeCompare(b.label));
+}
+
+/** Selected eligibility types are alternatives; all other checked tags must match. */
+export function matchesCardTags(transfer: CardTransfer, selected: readonly string[]): boolean {
+ const ids = new Set(cardTagOptions(transfer).map(t=>t.id));
+ const statuses=selected.filter(id=>id.startsWith("status:"));
+ return (!statuses.length || statuses.some(id=>ids.has(id))) && selected.filter(id=>!id.startsWith("status:")).every(id=>ids.has(id));
 }
