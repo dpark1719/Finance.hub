@@ -3,6 +3,7 @@ import { fetchCompanyNews } from "@/lib/finnhub";
 import { fetchYahooTickerNews } from "@/lib/yahoo";
 import { freshCache } from "@/lib/fresh-cache";
 import { assessCatalyst, type NewsInput } from "@/lib/mover-news";
+import { fetchIssuerMoverNews } from "@/lib/issuer-news";
 import { fetchSecMoverNews } from "@/lib/sec-mover-news";
 import { SP500_LOOKUP, SP500_TICKERS } from "@/lib/sp500-lookup.generated";
 import { KOSPI_200_NAMES, KOSPI_200_TICKERS } from "@/lib/kospi-lookup.generated";
@@ -30,7 +31,7 @@ export async function GET(req:NextRequest){
   // Only request official filings when a specific report is found, avoiding
   // unnecessary SEC load for stale/ambiguous news and unsupported Korean tickers.
   const initial=assessCatalyst(articles,marketTime,direction,context);
-  const primary=initial.theme&&!symbol.endsWith(".KS")?await fetchSecMoverNews(symbol,marketTime).catch(()=>[]):[];
+  const primary=initial.theme&&!symbol.endsWith(".KS")?(await Promise.all([fetchSecMoverNews(symbol,marketTime).catch(()=>[]),fetchIssuerMoverNews(symbol,marketTime).catch(()=>[])])).flat():[];
   const assessment=primary.length?assessCatalyst([...articles,...primary],marketTime,direction,context):initial;
   return NextResponse.json({...assessment,available},{headers:{"Cache-Control":"private, no-store"}});}
  catch{return NextResponse.json({error:"News unavailable"},{status:503});}
