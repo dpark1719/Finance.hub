@@ -19,12 +19,12 @@ import {
 } from "@/lib/car-data";
 import {
   buildPeerMarketplaceSingleLink,
-  buildSingleMarketplaceSearchLink,
+  buildExactMarketplaceLinks,
   CRAIGSLIST_SITE_OPTIONS,
   listingPriceSearchBand,
-  pickMarketplaceForListing,
   pickPeerMarketplace,
 } from "@/lib/car-marketplace-links";
+import { kbbResearchLink } from "@/lib/car-price-reference";
 import { formatMoney } from "@/lib/calculator-math";
 
 export type CarAffordabilityState = {
@@ -524,21 +524,8 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                     const typeLabel = r.car.types.map((t) => CAR_TYPES.find((ct) => ct.value === t)?.label ?? t).join(" / ");
                     const tier = carTiers[finderTier];
                     const tierMax = tier?.maxCarPrice ?? r.priceMax;
-                    const dealerSite = pickMarketplaceForListing(r.car.id, r.yearMin);
-                    const dealerLink = buildSingleMarketplaceSearchLink(dealerSite, {
-                      make: r.car.make,
-                      model: r.car.model,
-                      yearMin: r.yearMin,
-                      yearMax: r.yearMax,
-                      zip: finderZipStr,
-                      maxPrice: tierMax,
-                      rowIsUsed: r.isUsed,
-                      fuel: r.car.fuel,
-                      primaryBodyType: r.car.types[0] ?? "sedan",
-                      estimatedPriceMin: r.priceMin,
-                      estimatedPriceMax: r.priceMax,
-                    });
                     const priceBand = listingPriceSearchBand(r.priceMin, r.priceMax, tierMax);
+                    const dealerLinks=buildExactMarketplaceLinks({make:r.car.make,model:r.car.model,zip:finderZipStr,yearMin:r.yearMin,yearMax:r.yearMax,priceMin:priceBand.min,priceMax:priceBand.max,maxMiles:500000,radiusMiles:50,condition:r.isUsed?"used":"new",fuel:finderFuel==="any"?"any":finderFuel});
                     const yearLabel = r.yearMin === r.yearMax ? String(r.yearMin) : `${r.yearMin}–${r.yearMax}`;
                     const upfront = estimateUpfrontCosts(Math.round((r.priceMin + r.priceMax) / 2), finderZipStr);
                     return (
@@ -589,22 +576,8 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                             Search live listings
                           </p>
                           <a href="#live-car-search" className="mb-2 block rounded-lg border border-blue-400 p-2 text-center text-xs font-semibold text-blue-600 dark:text-blue-300" onClick={()=>setLiveSelection(x=>({key:x.key+1,params:{make:r.car.make,model:r.car.model,zip:finderZipStr,yearMin:r.yearMin,yearMax:r.yearMax,priceMin:0,priceMax:tierMax,condition:r.isUsed?"used":"new",fuel:finderFuel==="any"?"any":finderFuel}}))}>Use model, years &amp; budget in exact inventory search</a>
-                          {/^\d{5}$/.test(finderZipStr) ? <a
-                            href={dealerLink.href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex w-full flex-col items-center justify-center rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950/60 px-3 py-3 text-center text-xs font-semibold leading-snug text-blue-400 transition hover:border-slate-300 dark:border-zinc-500 hover:bg-slate-200 dark:bg-zinc-800 hover:text-blue-300"
-                          >
-                            <span>Open {dealerLink.label} · estimated price range</span>
-                            <span className="mt-1 text-[10px] font-normal text-slate-500 dark:text-zinc-500">
-                              ~${formatMoney(priceBand.min)}–${formatMoney(priceBand.max)}
-                              {" · "}
-                              {CAR_TYPES.find((ct) => ct.value === (r.car.types[0] ?? "sedan"))?.label ?? "vehicle"}
-                              {r.car.fuel !== "gas"
-                                ? ` · ${r.car.fuel === "electric" ? "Electric" : "Hybrid"}`
-                                : ""}
-                            </span>
-                          </a> : <p>Enter a five-digit ZIP above.</p>}
+                          <p className="mb-2 text-xs text-slate-500">Reference above is our model, not KBB. <a className="underline text-blue-700 dark:text-blue-300" href={kbbResearchLink(r.car.make,r.car.model,Math.floor((r.yearMin+r.yearMax)/2))} target="_blank" rel="noreferrer">Check KBB value for {Math.floor((r.yearMin+r.yearMax)/2)} ↗</a></p>
+                          {/^\d{5}$/.test(finderZipStr) ? <><p className="mb-2 text-xs text-slate-500">Approx. ${formatMoney(priceBand.min)}–${formatMoney(priceBand.max)} search range · 50 mi</p><div className="grid gap-1">{dealerLinks.map(link=><a key={link.id} href={link.href} target="_blank" rel="noreferrer" className="rounded-lg border px-2 py-2 text-center text-xs font-semibold text-blue-700 dark:border-zinc-700 dark:text-blue-300">{link.label} ↗{link.note&&<span className="block font-normal text-slate-500">{link.note}</span>}</a>)}</div><p className="mt-2 text-xs text-slate-500">Compare VINs across sites to avoid double-counting. Confirm active filters.</p></> : <p>Enter a five-digit ZIP above.</p>}
                         </div>
                       </div>
                     );

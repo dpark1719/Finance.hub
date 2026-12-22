@@ -12,6 +12,7 @@ export type MarketplaceLink = {
   id: MarketplaceId;
   label: string;
   href: string;
+  note?: string;
 };
 
 export type MarketplaceSearchOpts = {
@@ -117,9 +118,47 @@ export function buildExactCarsComSearchLink(q: ListingSearchParams): Marketplace
   });
   appendCarsComVehicle(p,q.make,q.model);
   if(q.fuel==="hybrid" || q.fuel==="electric") p.append("fuel_slugs[]", q.fuel);
+  if(q.maxMiles>=500000) p.delete("mileage_max");
   return {id:"carscom",label:"Cars.com",href:"https://www.cars.com/shopping/results/?"+p.toString()};
 }
 
+/** Model paths verified from public CarGurus model and manufacturer pages.
+ * No invented entity IDs or silent substitution for unmapped models.
+ */
+const CG_MODELS: Record<string, [string,string]> = {
+  "honda-crv":["m6","d589"],"honda-civic":["m6","d586"],"honda-accord":["m6","d585"],
+  "toyota-rav4":["m7","d306"],"toyota-camry":["m7","d292"],"toyota-corolla":["m7","d295"],
+  "tesla-model3":["m112","d2475"],"tesla-modely":["m112","d3044"],
+  "ford-f150":["m2","d337"],"bmw-3series":["m3","d1512"],
+  "lexus-es":["m37","d2720"],"lexus-rx":["m37","d2647"],
+};
+const compact=(s:string)=>slugPart(s).replace(/-/g,"");
+function externalModelName(make:string,model:string) {
+  const m=slugPart(model), brand=slugPart(make);
+  return m.startsWith(brand+"-")?m.slice(brand.length+1):m;
+}
+export function buildExactAutotraderLink(q:ListingSearchParams):MarketplaceLink{
+  const model=externalModelName(q.make,q.model);
+  const modelAliases:Record<string,string>={"honda-crv":"cr-v","honda-hrv":"hr-v","ford-f150":"f-150","tesla-model3":"model-3","tesla-modely":"model-y","mazda-mazda3-sedan":"mazda3","mazda-mazda3-hatchback":"mazda3"};
+  const make=slugPart(q.make);
+  const p=new URLSearchParams({zip:q.zip,searchRadius:String(q.radiusMiles),startYear:String(q.yearMin),endYear:String(q.yearMax),minPrice:String(q.priceMin),maxPrice:String(q.priceMax)});
+  if(q.maxMiles<500000)p.set("maxMileage",String(q.maxMiles));
+  const fuel=q.fuel==="hybrid"?"HYB":q.fuel==="electric"?"ELE":null;
+  if(fuel)p.set("fuelTypeGroup",fuel);
+  return {id:"autotrader",label:"Autotrader",href:`https://www.autotrader.com/cars-for-sale/${q.condition==="used"?"used-cars":"new-cars"}/${make}/${modelAliases[make+"-"+model]??model}?${p.toString()}`,note:q.fuel==="gas"?"Check gasoline filter on site.":undefined};
+}
+export function buildExactCarGurusLink(q:ListingSearchParams):MarketplaceLink{
+  const p=new URLSearchParams({srpVariation:"DEFAULT_SEARCH",zip:q.zip,sortType:"BEST_MATCH",sortDirection:"ASC",distance:String(q.radiusMiles),startYear:String(q.yearMin),endYear:String(q.yearMax),minPrice:String(q.priceMin),maxPrice:String(q.priceMax),isDeliveryEnabled:"false"});
+  if(q.maxMiles<500000)p.set("maxMileage",String(q.maxMiles));
+  const ids=CG_MODELS[compact(q.make)+"-"+compact(externalModelName(q.make,q.model))];
+  if(q.condition==="new")return {id:"cargurus",label:"CarGurus",href:"https://www.cargurus.com/",note:"Choose New and enter your criteria manually."};
+  if(ids)p.set("makeModelTrimPaths",ids[0]+","+ids[0]+"/"+ids[1]);
+  const note=[!ids?"Select make and model manually (ID not verified).":"",q.fuel!=="any"?"Verify fuel type manually.":""].filter(Boolean).join(" ");
+  return {id:"cargurus",label:"CarGurus",href:"https://www.cargurus.com/search?"+p.toString(),note:note||undefined};
+}
+export function buildExactMarketplaceLinks(q:ListingSearchParams): MarketplaceLink[]{
+  return [buildExactCarsComSearchLink(q),buildExactAutotraderLink(q),buildExactCarGurusLink(q)];
+}
 /** Cars.com fuel_type[] style slug (best-effort). */
 function carsComFuelSlug(f: FuelType): string | undefined {
   if (f === "hybrid") return "hybrid";

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { compareDealerPrice } from "@/lib/car-comparison";
 import type { searchListings } from "@/lib/marketcheck";
 import { parseSearch, type ListingSearchParams } from "@/lib/car-search";
-import { buildExactCarsComSearchLink } from "@/lib/car-marketplace-links";
+import { buildExactMarketplaceLinks } from "@/lib/car-marketplace-links";
+import { CarPriceReference } from "@/components/CarPriceReference";
 
 type Results = Awaited<ReturnType<typeof searchListings>>;
 const style =
@@ -30,7 +31,7 @@ export function LiveListingsPanel({ budget, initial }: { budget: number; initial
   const effectiveMax = input.priceMax || String(budget);
   const query = new URLSearchParams({...input,priceMax:effectiveMax});
   const selected = parseSearch(query);
-  const external = selected ? buildExactCarsComSearchLink(selected) : null;
+  const external = selected ? buildExactMarketplaceLinks(selected) : [];
   useEffect(() => {
     ticket.current++;
     setData(null);
@@ -142,7 +143,14 @@ export function LiveListingsPanel({ budget, initial }: { budget: number; initial
           choices are 25, 50, 100 or 200 miles.
         </p>
       </form>
-      {external && selected && <div className="mt-3 rounded-lg border p-3 text-xs dark:border-zinc-700"><p className="font-medium">Selected search: {selected.yearMin}–{selected.yearMax} {selected.make} {selected.model} · {selected.condition} · ${fmt(selected.priceMin)}–${fmt(selected.priceMax)} · ≤{fmt(selected.maxMiles)} mi · {selected.radiusMiles} mi from {selected.zip}</p><a className="mt-1 inline-block underline text-blue-700 dark:text-blue-300" href={external.href} target="_blank" rel="noreferrer">Open these criteria on Cars.com ↗</a><p className="mt-1 text-slate-500">External sites can reset filters or use different model names; double-check their filters. Our dealer search enforces the selected criteria before showing individual listings.</p></div>}
+      {selected && <>
+        <CarPriceReference key={query.toString()} query={selected} prices={data?.listings.map(x=>x.price)}/>
+        <div className="mt-3 rounded-lg border p-3 text-xs dark:border-zinc-700">
+          <p className="font-medium">Selected search: {selected.yearMin}–{selected.yearMax} {selected.make} {selected.model} · {selected.condition} · ${fmt(selected.priceMin)}–${fmt(selected.priceMax)} · ≤{fmt(selected.maxMiles)} mi · {selected.radiusMiles} mi from {selected.zip}</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">{external.map(link=><a key={link.id} className="rounded-lg border px-3 py-2 text-blue-700 dark:border-zinc-700 dark:text-blue-300" href={link.href} target="_blank" rel="noreferrer"><span className="block font-semibold">{link.label} ↗</span>{link.note&&<span className="mt-1 block text-slate-500">{link.note}</span>}</a>)}</div>
+          <p className="mt-2 text-slate-500">Dealers frequently publish the same car across marketplaces. Compare VINs, not listing counts. Each site can adjust filters or include sponsored/delivery listings; double-check its active filters, including fuel. Our dealer search independently checks the requested criteria.</p>
+        </div>
+      </>}
       <div aria-live="polite" className="mt-3 text-sm">
         {error && <p>{error}</p>}
         {data && (
