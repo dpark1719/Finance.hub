@@ -58,11 +58,12 @@ export async function GET(req: NextRequest) {
         rent: b.rent,
         discretionary: b.discretionary,
         afterEssentials: b.afterEssentials,
+        totalEssentials: b.totalEssentials,
         lifestyleTier: b.lifestyleTier,
         tierColor: b.tierColor,
       };
     })
-    .sort((a, b) => b.afterEssentials - a.afterEssentials)
+    .sort((a, b) => a.totalEssentials - b.totalEssentials || a.name.localeCompare(b.name))
     .slice(0, 5);
 
   return NextResponse.json({

@@ -50,6 +50,7 @@ interface BudgetResult {
     country: string;
     monthlyNet: number;
     rent: number;
+    totalEssentials: number;
     afterEssentials: number;
     discretionary: number;
     lifestyleTier: string;
@@ -830,9 +831,9 @@ export default function LifestylePage() {
           {result.comparisons.length > 0 && (
             <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)] p-5">
               <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
-                Largest balances after essentials · {selectedCity?.country==="US" ? "US cities with HUD FY2026 benchmarks" : "same-country estimates"}
+                Lowest estimated monthly living costs · {selectedCity?.country==="US" ? "US cities with HUD FY2026 benchmarks" : "same-country estimates"}
               </h3>
-              <p className="mb-3 text-xs text-slate-500 dark:text-zinc-400">Select a city to explore its full budget using the same income and household size.</p>
+              <p className="mb-3 text-xs text-slate-500 dark:text-zinc-400">Ranked by modeled monthly essentials for your household: rent, food, transportation, healthcare, utilities, insurance and personal expenses. Excludes taxes, discretionary spending and savings. Select a city to see its full budget at your entered salary.</p>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 {result.comparisons.map((c) => (
                   <button
@@ -848,9 +849,9 @@ export default function LifestylePage() {
                       {c.country === "US" ? c.state : COUNTRY_NAMES[c.country] ?? c.country}
                     </p>
                     <p className="mt-3 font-mono text-lg font-semibold text-slate-900 dark:text-white">
-                      ${fmt(c.afterEssentials)}
+                      ${fmt(c.totalEssentials)}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">after essentials/mo</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">estimated living cost / month</p>
                     <span
                       className="mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase"
                       style={{
@@ -927,7 +928,7 @@ function BudgetRow({
           {Math.round(pct)}%
         </span>
         <span
-          className={`min-w-[7.5rem] shrink-0 text-right font-mono tabular-nums ${bold ? "text-[28px] font-semibold leading-tight text-slate-900 dark:text-white" : "text-sm text-slate-700 dark:text-zinc-300"}`}
+          className={`min-w-[7.5rem] shrink-0 text-right font-mono tabular-nums ${bold ? "text-[21px] font-semibold leading-tight text-slate-900 dark:text-white" : "text-sm text-slate-700 dark:text-zinc-300"}`}
         >
           ${fmt(amount)}
         </span>
