@@ -40,7 +40,7 @@ export function CardTagFilter({ options, selected, onChange }: {
           <input type="search" aria-label="Search tags" placeholder="Find a tag…" value={query} onChange={e => setQuery(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950" />
           <button type="button" onClick={() => onChange([])} disabled={!selected.length} className="shrink-0 text-xs font-medium text-blue-700 disabled:opacity-40 dark:text-blue-300">Clear all</button>
         </div>
-        <p className="mt-2 text-[11px] text-slate-500">Match all selected tags; any selected transfer eligibility type.</p>
+        <p className="mt-2 text-[11px] text-slate-500">Match any selected issuer and eligibility type; all other selected tags must match.</p>
         <div className="mt-3 max-h-72 space-y-3 overflow-y-auto pr-1">
           {CARD_TAG_GROUPS.map(group => {
             const items = visible.filter(t => t.group === group);

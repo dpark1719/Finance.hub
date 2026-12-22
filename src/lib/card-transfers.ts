@@ -129,7 +129,7 @@ export const TRANSFER_STATUS_LABELS = {
  none: "No verified direct transfer",
 } as const;
 
-export type CardTagGroup = "Transfer eligibility" | "Airline alliances" | "Hotel & other programs" | "Airline programs" | "Rewards ecosystems";
+export type CardTagGroup = "Card issuers" | "Transfer eligibility" | "Airline alliances" | "Hotel & other programs" | "Airline programs" | "Rewards ecosystems";
 export type CardTagOption = { id: string; label: string; group: CardTagGroup };
 
 /** Include the displayed badges as well as the individual programs shown in the expanded card. */
@@ -146,17 +146,24 @@ export function cardTagOptions(transfer: CardTransfer): CardTagOption[] {
  return tags;
 }
 
-export const CARD_TAG_GROUPS: CardTagGroup[] = ["Transfer eligibility", "Airline alliances", "Hotel & other programs", "Rewards ecosystems", "Airline programs"];
+export function issuerTag(issuer: string): CardTagOption {
+ const bankOfAmerica = /^(bank of america|boa|bofa)$/i.test(issuer.trim());
+ return {id:`issuer:${bankOfAmerica ? "bank of america" : issuer.toLowerCase().trim()}`, label:bankOfAmerica ? "Bank of America (BoA)" : issuer, group:"Card issuers"};
+}
+
+export const CARD_TAG_GROUPS: CardTagGroup[] = ["Card issuers", "Transfer eligibility", "Airline alliances", "Hotel & other programs", "Rewards ecosystems", "Airline programs"];
 
 export function availableCardTags(cards: CardIdentity[]): CardTagOption[] {
  const unique = new Map<string, CardTagOption>();
- for (const c of cards) for (const tag of cardTagOptions(cardTransfer(c))) unique.set(tag.id, tag);
+ for (const c of cards) for (const tag of [issuerTag(c.issuer), ...cardTagOptions(cardTransfer(c))]) unique.set(tag.id, tag);
  return [...unique.values()].sort((a,b) => CARD_TAG_GROUPS.indexOf(a.group)-CARD_TAG_GROUPS.indexOf(b.group) || a.label.localeCompare(b.label));
 }
 
-/** Selected eligibility types are alternatives; all other checked tags must match. */
-export function matchesCardTags(transfer: CardTransfer, selected: readonly string[]): boolean {
+/** Issuers and eligibility types are alternatives within each group; all partner tags must match. */
+export function matchesCardTags(transfer: CardTransfer, selected: readonly string[], issuer?: string): boolean {
  const ids = new Set(cardTagOptions(transfer).map(t=>t.id));
+ if (issuer) ids.add(issuerTag(issuer).id);
  const statuses=selected.filter(id=>id.startsWith("status:"));
- return (!statuses.length || statuses.some(id=>ids.has(id))) && selected.filter(id=>!id.startsWith("status:")).every(id=>ids.has(id));
+ const issuers=selected.filter(id=>id.startsWith("issuer:"));
+ return (!issuers.length || issuers.some(id=>ids.has(id))) && (!statuses.length || statuses.some(id=>ids.has(id))) && selected.filter(id=>!id.startsWith("status:") && !id.startsWith("issuer:")).every(id=>ids.has(id));
 }

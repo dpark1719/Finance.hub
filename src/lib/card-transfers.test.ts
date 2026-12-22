@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {cardTransfer,cardTransferTags,cardTransferSearchText,TRANSFER_PROGRAMS,availableCardTags,matchesCardTags} from "./card-transfers";
+import {cardTransfer,cardTransferTags,cardTransferSearchText,TRANSFER_PROGRAMS,availableCardTags,matchesCardTags,issuerTag} from "./card-transfers";
 describe("card travel partner eligibility",()=>{
  it("separates Chase direct transfers, conditional pooling and nontransferable Ink Premier",()=>{
   const sapphire=cardTransfer({issuer:"Chase",name:"Sapphire Preferred"});
@@ -44,6 +44,18 @@ describe("card travel partner eligibility",()=>{
   expect(matchesCardTags(hyatt,["partner:World of Hyatt","alliance:Star Alliance"])).toBe(false);
   expect(matchesCardTags(sapphire,["partner:World of Hyatt","alliance:Star Alliance"])).toBe(true);
   expect(matchesCardTags(hyatt,[])).toBe(true);
+ });
+ it("includes every issuer, including banks with no direct transfer program, and supports issuer alternatives",()=>{
+  const boa={issuer:"Bank of America",name:"Customized Cash Rewards"};
+  const chase={issuer:"Chase",name:"Sapphire Preferred"};
+  const tags=availableCardTags([boa,chase]);
+  const tag=issuerTag(boa.issuer);
+  expect(tag.label.toLowerCase()).toContain("boa");
+  expect(tags).toContainEqual(tag);
+  expect(matchesCardTags(cardTransfer(boa),[tag.id],boa.issuer)).toBe(true);
+  expect(matchesCardTags(cardTransfer(chase),[tag.id],chase.issuer)).toBe(false);
+  expect(matchesCardTags(cardTransfer(chase),[tag.id,issuerTag("Chase").id],chase.issuer)).toBe(true);
+  expect(matchesCardTags(cardTransfer(boa),[tag.id,"status:direct"],boa.issuer)).toBe(false);
  });
  it("resolves Bilt, Amex and Venture hotel tags and searchable airline names",()=>{
   expect(cardTransferTags(cardTransfer({issuer:"Wells Fargo",name:"Bilt Blue"}))).toContain("World of Hyatt");

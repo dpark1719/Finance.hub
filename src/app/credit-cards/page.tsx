@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardNews } from "@/components/CardNews";
 import { CardTransferBadges, CardTransferGuide } from "@/components/CardTransferGuide";
 import { CardTagFilter } from "@/components/CardTagFilter";
-import { cardTransfer, cardTransferSearchText, availableCardTags, matchesCardTags } from "@/lib/card-transfers";
+import { cardTransfer, cardTransferSearchText, availableCardTags, matchesCardTags, issuerTag } from "@/lib/card-transfers";
 import { CardNetworkLogo } from "@/components/CardNetworkLogo";
 import {useRakutenCardOffers} from "@/components/RakutenCardOffers";
 import {RAKUTEN_CARD_SOURCE,rakutenOfferForCard} from "@/lib/rakuten-card-offers";
@@ -171,12 +171,12 @@ export default function CreditCardsPage() {
         const qq = q.trim().toLowerCase();
         if (
           !c.name.toLowerCase().includes(qq) &&
-          !c.issuer.toLowerCase().includes(qq) &&
+          !issuerTag(c.issuer).label.toLowerCase().includes(qq) &&
           !cardTransferSearchText(cardTransfer(c)).includes(qq)
         )
           return false;
       }
-      if (!matchesCardTags(cardTransfer(c), selectedTags)) return false;
+      if (!matchesCardTags(cardTransfer(c), selectedTags, c.issuer)) return false;
       if (biz === "personal" && c.isBusinessCard) return false;
       if (biz === "business" && !c.isBusinessCard) return false;
       if (reward === "travel") {
