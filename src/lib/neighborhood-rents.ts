@@ -12,3 +12,28 @@ export function neighborhoodRentEstimate(baseRent: number, snapshot: Neighborhoo
   const ratio=area.marketRent/cityRent;
   return {zip,cityRent,marketRent:area.marketRent,ratio,estimatedRent:Math.round(baseRent*ratio),date:snapshot!.date};
 }
+
+/** Verified place-name examples only, not a source of rent values or ZIP mappings. */
+const CITY_AREA_NAMES: Record<string,{names:string[];source:string}> = {
+  tokyo:{names:["Shinjuku","Shibuya","Nakameguro"],source:"https://www.gotokyo.org/en/story/walks-and-tours/tokyo-itinerary/index.html"},
+  seoul:{names:["Gangnam","Hongdae","Jongno"],source:"https://english.visitseoul.net/AboutSeoul"},
+  osaka:{names:["Umeda","Namba","Tennoji"],source:"https://www.osaka-info.jp/en/information/useful-access/"},
+  nyc:{names:["Williamsburg","Astoria","Jackson Heights"],source:"https://www.business.nyctourism.com/press-media/press-releases/nyc-company-invites-visitors-to-explore-queens-like-a-new-yorker"},
+  la:{names:["Koreatown","Hollywood","Silver Lake"],source:"https://www.discoverlosangeles.com/visit/the-guide-to-koreatown-in-los-angeles"},
+  sf:{names:["Mission District","Nob Hill","Sunset District"],source:"https://www.sftravel.com/neighborhoods"},
+  boston:{names:["Back Bay","Allston","South End"],source:"https://www.boston.gov/neighborhoods?ID=8"},
+  "milwaukee-wi":{names:["Bay View","Historic Third Ward"],source:"https://www.visitmilwaukee.org/plan-a-visit/areas-to-explore/bay-view/"},
+  london:{names:["Camden","Shoreditch","Kensington"],source:"https://www.visitlondon.com/things-to-do/london-areas/hoxton-and-shoreditch"},
+  paris:{names:["Montmartre","Marais","Saint-Germain"],source:"https://parisjetaime.com/eng/article/where-to-stay-in-paris-guide-and-directory-of-accommodation-by-neighbourhood-and-arrondissement-a1964"},
+  seattle:{names:["Capitol Hill","Ballard","Fremont"],source:"https://visitseattle.org/things-to-do/neighborhoods/"},
+};
+export function neighborhoodNameExamples(cityId:string,snapshot:NeighborhoodRentSnapshot|null){
+  const exact=snapshot?.cityId===cityId?snapshot:null;
+  const labels=(exact?.options??[]).flatMap(o=>o.label?[o.label.replace(" (example ZIP)","")]:[]);
+  const curated=CITY_AREA_NAMES[cityId];
+  return {names:[...new Set([...labels,...(curated?.names??[])])],source:curated?.source??null};
+}
+export function neighborhoodPlaceholder(cityId:string,cityName:string,snapshot:NeighborhoodRentSnapshot|null){
+  const names=neighborhoodNameExamples(cityId,snapshot).names.slice(0,3).map(n=>n.split(" / ")[0]);
+  return names.length?"e.g. "+names.join(", "):"Neighborhood in "+cityName;
+}

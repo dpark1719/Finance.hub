@@ -23,6 +23,8 @@ const areaExamples:Record<string,Record<string,{label:string;areaSource:string}>
   dallas:{"75206":{label:"Lower Greenville (example ZIP)",areaSource:"https://www.visitdallas.com/blog/best-nightlife-in-dallas-bars-live-music-and-late-night-eats/"}},
 };
 export function getNeighborhoodRents(city:Pick<CityData,"id"|"name"|"stateCode"|"country">):NeighborhoodRentSnapshot {
-  const row=city.country==="US"?data.cities[city.stateCode.toUpperCase()+"|"+city.name.toLowerCase()]:undefined;
+  // Zillow uses New York rather than New York City in both city and ZIP files.
+  const cityName=city.id==="nyc"&&city.stateCode==="NY"?"new york":city.name.toLowerCase();
+  const row=city.country==="US"?data.cities[city.stateCode.toUpperCase()+"|"+cityName]:undefined;
   return {cityId:city.id,date:data.date,cityRent:row?.cityRent??null,options:Object.entries(row?.zips??{}).map(([zip,marketRent])=>({zip,marketRent,...areaExamples[city.id]?.[zip]})).sort((a,b)=>Number(Boolean(b.label))-Number(Boolean(a.label))||a.zip.localeCompare(b.zip))};
 }

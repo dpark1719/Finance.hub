@@ -1,5 +1,6 @@
 "use client";
 
+import { WiseRates } from "@/components/WiseRates";
 import { FxMethods } from "@/components/FxMethods";
 import { FxOutlook } from "@/components/FxOutlook";
 import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
@@ -653,6 +654,7 @@ export default function FxPage() {
         )}
       </section>
 
+      <WiseRates from={from} to={to} amount={amount} />
       <FxMethods key={`${from}:${to}:${amountStr}`} from={from} to={to} amount={amount} reference={result?.base === from && result.rates[to] ? {rate:result.rates[to],date:result.date} : null} />
 
       <section className="mt-10">

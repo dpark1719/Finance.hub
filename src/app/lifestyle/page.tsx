@@ -5,7 +5,7 @@ import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { planBudget } from "@/lib/budget-plan";
 import { getCategoryDetail, type CategoryDetail, type CategoryKey } from "@/lib/lifestyle-details";
-import { neighborhoodRentEstimate, ZORI_SOURCE, ZORI_METHOD, type NeighborhoodRentSnapshot } from "@/lib/neighborhood-rents";
+import { neighborhoodRentEstimate, neighborhoodNameExamples, neighborhoodPlaceholder, ZORI_SOURCE, ZORI_METHOD, type NeighborhoodRentSnapshot } from "@/lib/neighborhood-rents";
 import { equivalentSalary } from "@/lib/salary-equivalence";
 import { CITIES, computeBudget, stateCovered, rentSource, type CityData } from "@/lib/lifestyle-data";
 
@@ -305,6 +305,7 @@ export default function LifestylePage() {
   },[neighborhoodCityId]);
   const localSnapshot=neighborhoodSnapshot?.cityId===selectedCity?.id?neighborhoodSnapshot:null;
   const areaOption=localSnapshot?.options.find(x=>x.zip===neighborhoodZip);
+  const localExamples=selectedCity?neighborhoodNameExamples(selectedCity.id,localSnapshot):{names:[],source:null};
   const calculate = useCallback(async () => {
     if (!selectedCity || !income) return;
     setLoading(true);
@@ -491,11 +492,11 @@ export default function LifestylePage() {
         </div>
         {selectedCity && <div className="mt-4 border-t border-slate-200 pt-4 dark:border-zinc-800">
           <h2 className="text-sm font-semibold">Refine by neighborhood (optional)</h2>
-          <p className="mt-1 text-xs text-slate-500">Choose an example neighborhood ZIP or enter a name and select its ZIP. The ZIP is a rental-market proxy, not an exact neighborhood boundary.</p>
+          <p className="mt-1 text-xs text-slate-500">Choose an example neighborhood ZIP or enter a name and select its ZIP. The ZIP is a rental-market proxy, not an exact neighborhood boundary. {localExamples.source&&<a className="underline" href={localExamples.source} target="_blank" rel="noreferrer">Local area guide</a>}</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-medium">Neighborhood name
-              <input aria-label="Neighborhood name" value={neighborhoodName} maxLength={100} list="neighborhood-example-names" onChange={e=>{const name=e.target.value;setNeighborhoodName(name);const match=localSnapshot?.options.find(o=>o.label?.replace(" (example ZIP)","").toLowerCase()===name.toLowerCase()||o.label?.replace(" (example ZIP)","").toLowerCase().split(" / ").includes(name.toLowerCase()));setNeighborhoodZip(match?.zip??"");}} placeholder="e.g. Downtown, Lakeview, Shinjuku" className="mt-1 block w-full rounded-lg border border-slate-300 bg-transparent p-2.5 text-sm dark:border-zinc-700"/>
-              <datalist id="neighborhood-example-names">{localSnapshot?.options.filter(o=>o.label).map(o=><option key={o.zip} value={o.label!.replace(" (example ZIP)","")}/>)}</datalist>
+              <input aria-label="Neighborhood name" value={neighborhoodName} maxLength={100} list="neighborhood-example-names" onChange={e=>{const name=e.target.value;setNeighborhoodName(name);const matches=localSnapshot?.options.filter(o=>o.label?.replace(" (example ZIP)","").toLowerCase()===name.toLowerCase()||o.label?.replace(" (example ZIP)","").toLowerCase().split(" / ").includes(name.toLowerCase()));setNeighborhoodZip(matches?.length===1?matches[0].zip:"");}} placeholder={neighborhoodPlaceholder(selectedCity.id,selectedCity.name,localSnapshot)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-transparent p-2.5 text-sm dark:border-zinc-700"/>
+              <datalist id="neighborhood-example-names">{localExamples.names.map(name=><option key={name} value={name}/>)}</datalist>
             </label>
             {selectedCity.country==="US"&& <label className="text-xs font-medium">Neighborhood or ZIP with rent data
               <select aria-label="Neighborhood or ZIP" value={neighborhoodZip} onChange={e=>{setNeighborhoodZip(e.target.value);const option=localSnapshot?.options.find(o=>o.zip===e.target.value);if(option?.label&&(!neighborhoodName||Boolean(areaOption?.label)))setNeighborhoodName(option.label.replace(" (example ZIP)",""));else if(!e.target.value)setNeighborhoodName("");}} className="mt-1 block w-full rounded-lg border border-slate-300 bg-transparent p-2.5 text-sm dark:border-zinc-700">

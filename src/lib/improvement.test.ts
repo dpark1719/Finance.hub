@@ -181,3 +181,30 @@ describe("Neighborhood rent benchmarks",()=>{
   expect(planBudget({...b,rent},{rent:999}).rent).toBe(999);
  });
 });
+
+import {neighborhoodPlaceholder,neighborhoodNameExamples} from "./neighborhood-rents";
+it("generates city-specific examples and avoids stale previous-city suggestions",()=>{
+ const mad=getNeighborhoodRents(city("madison-wi"));
+ expect(neighborhoodPlaceholder("madison-wi","Madison",mad)).toContain("Downtown");
+ expect(neighborhoodPlaceholder("chicago","Chicago",getNeighborhoodRents(city("chicago")))).toContain("Lakeview East");
+ expect(neighborhoodPlaceholder("tokyo","Tokyo",mad)).toBe("e.g. Shinjuku, Shibuya, Nakameguro");
+ expect(neighborhoodPlaceholder("unmapped","Unmapped City",mad)).toBe("Neighborhood in Unmapped City");
+ expect(neighborhoodNameExamples("seoul",null).names).toContain("Gangnam");
+ expect(getNeighborhoodRents(city("nyc")).options.length).toBeGreaterThan(100);
+});
+
+import {normalizeWiseQuote,validWiseAmount} from "./wise-quotes";
+describe("Wise public estimates",()=>{
+ const now=Date.parse("2026-12-22T03:58:30Z");
+ const method={payIn:"BANK_TRANSFER",payOut:"BANK_TRANSFER",disabled:false,sourceCurrency:"USD",targetCurrency:"JPY",sourceAmount:1000,targetAmount:159803,price:{total:{value:{amount:11.67,currency:"USD"}}}};
+ const raw={sourceCurrency:"USD",targetCurrency:"JPY",sourceAmount:1000,rate:161.69,createdTime:"2026-12-22T03:58:04Z",expirationTime:"2026-12-22T04:28:04Z",rateExpirationTime:"2026-12-22T22:59:59Z",paymentOptions:[method,{...method,payIn:"BALANCE",disabled:true,targetAmount:160891,price:{total:{value:{amount:4.94,currency:"USD"}}}}]};
+ it("uses the provider's actual total fee and net payout, and flags disabled funding",()=>{
+  expect(normalizeWiseQuote(raw,"USD","JPY",1000,now)?.methods).toEqual([{method:"BANK_TRANSFER",fee:11.67,received:159803,available:true},{method:"BALANCE",fee:4.94,received:160891,available:false}]);
+ });
+ it("rejects stale quotes, mismatched amounts, and nonmatching fee currencies",()=>{
+  expect(normalizeWiseQuote(raw,"USD","JPY",1000,now+180000)).toBeNull();
+  expect(normalizeWiseQuote(raw,"USD","JPY",500,now)).toBeNull();
+  expect(normalizeWiseQuote({...raw,paymentOptions:[{...method,price:{total:{value:{amount:11.67,currency:"JPY"}}}}]},"USD","JPY",1000,now)).toBeNull();
+  expect(validWiseAmount("JPY",1.5)).toBe(false);expect(validWiseAmount("USD",1.5)).toBe(true);
+ });
+});
