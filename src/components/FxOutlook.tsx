@@ -1,4 +1,6 @@
 "use client";
+
+import { InfoDetails } from "@/components/InfoDetails";
 import { useEffect, useState } from "react";
 import { outlook } from "@/lib/fx-outlook";
 import { transferScenario } from "@/lib/fx-transfer";
@@ -111,13 +113,13 @@ export function FxOutlook() {
       <h2 className="text-xl font-semibold">
         Currency outlook · next 20 observations
       </h2>
-      <p className="mt-2 max-w-3xl text-sm">
-        About one trading month. Using five years of ECB reference rates, we
+      <InfoDetails label="How the outlook is estimated" className="mt-1 max-w-3xl"><p>
+        About one trading month.<br /> Using five years of ECB reference rates, we
         compare projecting the historical median move with leaving the rate
-        unchanged. Each historical forecast uses earlier periods only, starting
-        after 20 periods. The lower average error determines the estimate. The
+        unchanged.<br /> Each historical forecast uses earlier periods only, starting
+        after 20 periods.<br /> The lower average error determines the estimate.<br /> The
         range describes past moves and carries no guaranteed probability.
-      </p>
+      </p></InfoDetails>
       <div className="mt-5 grid gap-4 lg:grid-cols-3">
         <Pair base="USD" quote="JPY" />
         <Pair base="USD" quote="KRW" />

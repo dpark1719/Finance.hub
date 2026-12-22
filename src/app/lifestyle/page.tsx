@@ -1,5 +1,9 @@
 "use client";
 
+import { InfoDetails } from "@/components/InfoDetails";
+
+import { SentenceText } from "@/components/SentenceText";
+
 import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
 import LifestyleCityIntro from "@/components/LifestyleCityIntro";
 import { debounce } from "@/lib/debounce";
@@ -430,8 +434,7 @@ export default function LifestylePage() {
           What can you afford?
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-          Enter a city and income level to see a full budget breakdown — rent,
-          taxes, food, transport, and how much is left over. Compare {CITIES.length.toLocaleString("en-US")} cities using the same annual income in USD.
+          Compare living costs and take-home pay in {CITIES.length.toLocaleString("en-US")} cities.
         </p>
       </header>
 
@@ -518,7 +521,7 @@ export default function LifestylePage() {
               type="button"
               onClick={calculate}
               disabled={loading || !selectedCity || !income || income < 1 || income > 100000000}
-              className="touch-manipulation w-full rounded-lg bg-blue-600 px-6 py-3 text-base font-medium text-slate-900 dark:text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:text-sm"
+              className="touch-manipulation w-full rounded-lg bg-blue-600 px-6 py-3 text-base font-medium text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:text-sm"
             >
               {loading ? "Calculating..." : "Calculate"}
             </button>
@@ -526,7 +529,7 @@ export default function LifestylePage() {
         </div>
         {selectedCity && <div className="mt-4 border-t border-slate-200 pt-4 dark:border-zinc-800">
           <h2 className="text-sm font-semibold">Refine by neighborhood (optional)</h2>
-          <p className="mt-1 text-xs text-slate-500">Enter a supported neighborhood or choose a suggested area. Matching rent data adjusts your budget immediately; ZIP and ward/district figures are proxies, not exact neighborhood averages. {localExamples.source&&<a className="underline" href={localExamples.source} target="_blank" rel="noreferrer">Local area guide</a>}</p>
+          <p className="mt-1 text-xs text-slate-500">Enter a supported neighborhood or choose a suggested area.<br /> Matching rent data adjusts your budget immediately; ZIP and ward/district figures are proxies, not exact neighborhood averages. {localExamples.source&&<a className="underline" href={localExamples.source} target="_blank" rel="noreferrer">Local area guide</a>}</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-medium">Neighborhood name
               <input aria-label="Neighborhood name" value={neighborhoodName} maxLength={100} list="neighborhood-example-names" onChange={e=>{setNeighborhoodName(e.target.value);setNeighborhoodZip("");}} placeholder={supportedNames.length?"e.g. "+supportedNames.slice(0,3).join(", "):neighborhoodPlaceholder(selectedCity.id,selectedCity.name,localSnapshot)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-transparent p-2.5 text-sm dark:border-zinc-700"/>
@@ -540,7 +543,7 @@ export default function LifestylePage() {
             </label>}
           </div>
           {matchingNames.length>0&&!areaOption&&!internationalArea&&<div className="mt-2 flex flex-wrap gap-1.5">{matchingNames.map(name=><button type="button" key={name} onClick={()=>{setNeighborhoodName(name);setNeighborhoodZip("");}} className="rounded-full border border-blue-200 px-2 py-1 text-xs text-blue-700 dark:border-blue-900 dark:text-blue-300">{name}</button>)}</div>}
-          {internationalArea?<div className="mt-3 rounded-lg border border-blue-200 p-3 text-xs dark:border-blue-900"><p className="font-semibold text-blue-700 dark:text-blue-300">Matched {internationalArea.area} · rent {Math.abs((internationalArea.ratio-1)*100).toFixed(1)}% {internationalArea.ratio>=1?"higher":"lower"} than benchmark</p><p className="mt-1">{internationalArea.reference}. {internationalArea.description} <a className="underline" href={internationalArea.source} target="_blank" rel="noreferrer">Source</a> · {internationalArea.date}. Other costs remain citywide. {budgetOverrides.rent!==undefined?"Manual rent override takes priority.":""}</p></div>:areaOption && localSnapshot?<div className="mt-3 rounded-lg border p-3 text-xs dark:border-zinc-700"><div className="grid gap-2 sm:grid-cols-3"><p><strong>ZIP {areaOption.zip}</strong><br/>${fmt(areaOption.marketRent)}/mo typical asking rent</p><p><strong>City typical rent</strong><br/>{localSnapshot.cityRent?"$"+fmt(localSnapshot.cityRent)+"/mo":"Not available"}</p><p><strong>Rent difference</strong><br/>{localSnapshot.cityRent?`${((areaOption.marketRent/localSnapshot.cityRent-1)*100).toFixed(1)}% vs city`:"Not comparable"}</p></div><p className="mt-2 text-slate-500"><a href={ZORI_SOURCE} className="underline" target="_blank" rel="noreferrer">Zillow Research</a> · {localSnapshot.date} · <a href={ZORI_METHOD} className="underline" target="_blank" rel="noreferrer">All-home rent methodology</a>. {areaOption.areaSource&&<><a href={areaOption.areaSource} className="underline" target="_blank" rel="noreferrer">Example neighborhood location</a>. </>}The calculator adjusts modeled rent by the ZIP-to-city ratio only when both are available. Groceries, healthcare and other costs stay citywide; enter actual amounts below to refine them.</p></div>:<p className="mt-2 text-xs text-slate-500">{selectedCity.country!=="US"?(neighborhoodName?"No verified rent benchmark matches this name and household size. Citywide rent remains active; enter your actual rent below after calculating.":supportedNames.length?"Choose a supported district or ward to adjust rent.":"No verified local rent benchmarks here; enter your actual rent after calculating."):neighborhoodErr&&neighborhoodSnapshot===null?neighborhoodErr:localSnapshot?.options.length?(neighborhoodName?"No unique verified match. Select a ZIP with rent data or choose a matching suggestion; rent stays citywide until matched.":"Select an available ZIP or named suggestion for a market-based adjustment."):localSnapshot?"No matching ZIP rent observations; use the citywide estimate or a manual rent.":"Loading local market coverage…"}</p>}
+          {internationalArea?<div className="mt-3 rounded-lg border border-blue-200 p-3 text-xs dark:border-blue-900"><p className="font-semibold text-blue-700 dark:text-blue-300">Matched {internationalArea.area} · rent {Math.abs((internationalArea.ratio-1)*100).toFixed(1)}% {internationalArea.ratio>=1?"higher":"lower"} than benchmark</p><p className="mt-1">{internationalArea.reference}. {internationalArea.description} <a className="underline" href={internationalArea.source} target="_blank" rel="noreferrer">Source</a> · {internationalArea.date}.<br /> Other costs remain citywide. {budgetOverrides.rent!==undefined?"Manual rent override takes priority.":""}</p></div>:areaOption && localSnapshot?<div className="mt-3 rounded-lg border p-3 text-xs dark:border-zinc-700"><div className="grid gap-2 sm:grid-cols-3"><p><strong>ZIP {areaOption.zip}</strong><br/>${fmt(areaOption.marketRent)}/mo typical asking rent</p><p><strong>City typical rent</strong><br/>{localSnapshot.cityRent?"$"+fmt(localSnapshot.cityRent)+"/mo":"Not available"}</p><p><strong>Rent difference</strong><br/>{localSnapshot.cityRent?`${((areaOption.marketRent/localSnapshot.cityRent-1)*100).toFixed(1)}% vs city`:"Not comparable"}</p></div><p className="mt-2 text-slate-500"><a href={ZORI_SOURCE} className="underline" target="_blank" rel="noreferrer">Zillow Research</a> · {localSnapshot.date} · <a href={ZORI_METHOD} className="underline" target="_blank" rel="noreferrer">All-home rent methodology</a>. {areaOption.areaSource&&<><a href={areaOption.areaSource} className="underline" target="_blank" rel="noreferrer">Example neighborhood location</a>. </>}The calculator adjusts modeled rent by the ZIP-to-city ratio only when both are available.<br /> Groceries, healthcare and other costs stay citywide; enter actual amounts below to refine them.</p></div>:<p className="mt-2 text-xs text-slate-500">{selectedCity.country!=="US"?(neighborhoodName?"No verified rent benchmark matches this name and household size. Citywide rent remains active; enter your actual rent below after calculating.":supportedNames.length?"Choose a supported district or ward to adjust rent.":"No verified local rent benchmarks here; enter your actual rent after calculating."):neighborhoodErr&&neighborhoodSnapshot===null?neighborhoodErr:localSnapshot?.options.length?(neighborhoodName?"No unique verified match. Select a ZIP with rent data or choose a matching suggestion; rent stays citywide until matched.":"Select an available ZIP or named suggestion for a market-based adjustment."):localSnapshot?"No matching ZIP rent observations; use the citywide estimate or a manual rent.":"Loading local market coverage…"}</p>}
         </div>}
       </div>
 
@@ -674,7 +677,7 @@ export default function LifestylePage() {
 
       {/* ── Error ─────────────────────────────────────── */}
       {err && (
-        <div className="mt-6 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+        <div className="mt-6 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-800 dark:text-red-200">
           {err}
         </div>
       )}
@@ -682,14 +685,15 @@ export default function LifestylePage() {
       {/* ── Results ───────────────────────────────────── */}
       {result && displayB && bRaw && (
         <div className="mt-8 space-y-6">
-          <div className="space-y-2 text-sm">
-            <p>{selectedCity && rentSource(selectedCity)}</p>
+          <div className="space-y-1 text-sm">
+            {!bRaw.stateCovered && <p role="alert" className="font-semibold text-amber-700 dark:text-amber-400">State tax unavailable; take-home may be overstated.</p>}
+            {result.city.country !== "US" && <p className="text-xs text-amber-700 dark:text-amber-400">International tax: illustrative flat 30%.</p>}
+            <InfoDetails label="Budget assumptions"><p>{selectedCity && rentSource(selectedCity)}</p>
             {areaEstimate&&<p className="font-medium">ZIP {effectiveZip} modeled rent: ${fmt(areaEstimate.estimatedRent)}/mo (city baseline ${fmt(bRaw.rent)} × {areaEstimate.ratio.toFixed(3)}). {budgetOverrides.rent!==undefined?"Your manual rent override takes priority.":"Other costs remain citywide."}</p>}
             {internationalArea&&adjustedRent!=null&&<p className="font-medium">{internationalArea.area} modeled rent: ${fmt(adjustedRent)}/mo (city baseline ${fmt(bRaw.rent)} × {internationalArea.ratio.toFixed(3)}). {budgetOverrides.rent!==undefined?"Manual rent override takes priority.":"Other costs remain citywide."}</p>}
             {neighborhoodName&&!areaEstimate&&!internationalArea&&<p className="text-slate-500">Neighborhood reference: {neighborhoodName}. No verified local adjustment applied; citywide basis remains active.</p>}
             <p>{result.city.country === "US" ? "2026 single wage earner. Household size changes costs only. State and local taxes are approximate." : "Illustrative flat 30% tax assumption for international cities. Local tax law is not modeled."}</p>
-            {!bRaw.stateCovered && <p role="alert" className="font-semibold text-amber-700 dark:text-amber-400">State tax is unavailable. Take-home and savings exclude it and may be overstated.</p>}
-            <p>By default, half the surplus goes to savings. Set your discretionary spending below to change the split.</p>
+            <p>By default, half the surplus goes to savings.<br /> Set your discretionary spending below to change the split.</p></InfoDetails>
           </div>
           {/* Lifestyle tier hero */}
           <div ref={resultsHeroRef} className="scroll-mt-24 flex flex-col items-center gap-4 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50/95 dark:bg-zinc-900/40 p-8 sm:flex-row sm:justify-between">
@@ -739,7 +743,7 @@ export default function LifestylePage() {
               <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
                 Monthly Budget Breakdown
               </h3>
-              <p className="mb-4 text-xs text-slate-500 dark:text-zinc-500">Expand a category to see its calculation, source benchmarks, and local examples where verified.</p>
+              <p className="mb-4 text-xs text-slate-500 dark:text-zinc-400">Select a category for sources and local examples.</p>
               {Object.keys(budgetOverrides).length > 0 && (
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <span className="text-xs text-amber-600 dark:text-amber-400">Custom line amounts applied</span>
@@ -835,13 +839,13 @@ export default function LifestylePage() {
                   <p className="mt-2 text-xs">Take-home ${fmt(plan.monthlyNet)} · <strong>Left after essentials ${fmt(plan.afterEssentials)}</strong></p>
                 </div>)}
               </div>
-              <p className="pt-2">Living costs in {otherCity.name} are <strong>${fmt(Math.abs(other.totalEssentials-displayB.totalEssentials))}/mo {other.totalEssentials > displayB.totalEssentials ? "higher" : other.totalEssentials < displayB.totalEssentials ? "lower" : "different"}</strong>. After tax and essentials, {otherCity.name} leaves <strong>${fmt(Math.abs(other.afterEssentials-displayB.afterEssentials))}/mo {other.afterEssentials > displayB.afterEssentials ? "more" : other.afterEssentials < displayB.afterEssentials ? "less" : "different"}</strong> than your current plan.</p>
-              <p>{rentSource(otherCity)} {otherCity.country !== "US" ? "Assumes 30% tax." : !stateCovered(otherCity) ? "State tax unavailable and excluded." : "Uses estimated taxes."}</p>
+              <p className="pt-2">Living costs in {otherCity.name} are <strong>${fmt(Math.abs(other.totalEssentials-displayB.totalEssentials))}/mo {other.totalEssentials > displayB.totalEssentials ? "higher" : other.totalEssentials < displayB.totalEssentials ? "lower" : "different"}</strong>.<br /> After tax and essentials, {otherCity.name} leaves <strong>${fmt(Math.abs(other.afterEssentials-displayB.afterEssentials))}/mo {other.afterEssentials > displayB.afterEssentials ? "more" : other.afterEssentials < displayB.afterEssentials ? "less" : "different"}</strong> than your current plan.</p>
+              <p className="text-xs text-slate-500">{otherCity.country !== "US" ? "Assumes 30% tax." : !stateCovered(otherCity) ? "State tax unavailable and excluded." : "Estimated taxes."}</p><InfoDetails label="Rent source"><p>{rentSource(otherCity)}</p></InfoDetails>
               <div className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-zinc-700">
                 <h4 className="font-semibold">Salary needed for the same monthly leftover (USD)</h4>
                 {equivalent ? <><p className="mt-1 text-xl font-mono font-semibold">${fmt(equivalent.salary)}</p>
                   <p>Estimated salary in {otherCity.name} to preserve your current ${fmt(displayB.afterEssentials)}/mo after essentials. At this salary: ${fmt(equivalent.monthlyNet)} take-home, ${fmt(equivalent.essentials)} essentials.</p>
-                  <p className="text-xs text-slate-500 mt-1">Uses the destination’s default modeled expenses; treats the current plan’s overrides as your baseline. {selectedCity?.country !== "US" || otherCity.country !== "US" ? "International tax is a flat 30% assumption, not a local tax calculation. " : ""}Housing, taxes and benefits are estimates; verify before moving.</p></> : <p className="text-xs">Unavailable if the current plan has a deficit or either city’s tax estimate is incomplete.</p>}
+                  <InfoDetails label="How equivalent salary is calculated"><p>Uses the destination’s default expenses and your current plan’s overrides.<br />{selectedCity?.country !== "US" || otherCity.country !== "US" ? "International tax assumes a flat 30%. " : ""}Housing, taxes and benefits are estimates.</p></InfoDetails></> : <p className="text-xs">Unavailable if the current plan has a deficit or either city’s tax estimate is incomplete.</p>}
               </div>
             </div>}
           </section>
@@ -851,7 +855,7 @@ export default function LifestylePage() {
               <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
                 Lowest estimated monthly living costs · {selectedCity?.country==="US" ? "US cities with HUD FY2026 benchmarks" : "same-country estimates"}
               </h3>
-              <p className="mb-3 text-xs text-slate-500 dark:text-zinc-400">Ranked by modeled monthly essentials for your household: rent, food, transportation, healthcare, utilities, insurance and personal expenses. Excludes taxes, discretionary spending and savings. Select a city to see its full budget at your entered salary.</p>
+              <InfoDetails label="What living cost includes" className="mb-3"><p>Monthly essentials: rent, food, transportation, healthcare, utilities, insurance and personal costs.<br /> Excludes taxes, spending and savings.<br /> Select a city to use your current salary.</p></InfoDetails>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 {result.comparisons.map((c) => (
                   <button
@@ -890,7 +894,7 @@ export default function LifestylePage() {
 
       <footer className="mt-16 border-t border-slate-200 dark:border-zinc-800 pt-8 text-xs text-slate-600 dark:text-zinc-600">
         <p>
-          Estimates in USD. Rents are regional benchmarks or modeled amounts, not current listings. Costs vary by neighborhood.
+          Estimates in USD.<br /> Rents are regional benchmarks or modeled amounts, not current listings.<br /> Costs vary by neighborhood.<br />
           See the <a className="underline" href="https://www.irs.gov/newsroom/working-families-tax-cuts-individuals-and-workers">2026 federal assumptions</a> and <a className="underline" href="https://www.huduser.gov/portal/datasets/fmr/fmr2026/FY2026_FMR_Schedule.pdf">HUD FY2026 rent schedule</a>.
         </p>
       </footer>
@@ -954,7 +958,7 @@ function BudgetRow({
 
       {expanded && detail && (
         <div className="mb-2 ml-5 mt-1 rounded-xl border border-slate-200 dark:border-zinc-800/60 bg-white/95 dark:bg-zinc-900/60 px-4 py-3">
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-400">{detail.description}</p>
+          <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-400"><SentenceText text={detail.description} /></p>
           <div className="mt-3 space-y-1.5">
             {detail.items.map((item, i) => (
               <div key={i} className="flex flex-wrap items-baseline gap-x-2 text-xs">

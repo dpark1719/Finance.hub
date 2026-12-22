@@ -1,5 +1,9 @@
 "use client";
 
+import { InfoDetails } from "@/components/InfoDetails";
+
+import { SentenceText } from "@/components/SentenceText";
+
 import { useState, type CSSProperties } from "react";
 import {
   FEATURED_CITIES,
@@ -170,7 +174,7 @@ export default function LifestyleCityIntro({ onCitySelect }: { onCitySelect: (ci
                     </div>
                   ))}
                 </dl>
-                <p className="mb-4 mt-3 flex-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">{city.detail}</p>
+                <InfoDetails label="Local context" className="mb-3 mt-2 flex-1"><p><SentenceText text={city.detail} /></p></InfoDetails>
                 <button type="button" onClick={() => onCitySelect(city.id)} className="rounded-lg border border-slate-300 bg-slate-50/60 px-3 py-2 text-sm font-medium text-blue-700 transition hover:border-blue-400 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-900/70 dark:text-blue-300 dark:hover:border-blue-500 dark:hover:bg-zinc-800">
                   Explore {city.name} <span aria-hidden="true">→</span>
                 </button>
@@ -182,16 +186,16 @@ export default function LifestyleCityIntro({ onCitySelect }: { onCitySelect: (ci
       <p className="mt-3 text-xs text-slate-500 dark:text-zinc-400" aria-live="polite">
         Comparing: {selectedMetric.description} · {selectedMetric.units}. Bars are relative to the highest amount shown.
       </p>
-      <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
-        All amounts are in USD. Grocery basket: {FEATURED_GROCERY_BASKET} (pound-based data converted to metric quantities).
-        The example month adds 1BR rent outside the centre, basic utilities for an 85 m² apartment, phone, internet, one monthly public transport pass, {FEATURED_MONTH_ASSUMPTIONS.groceryBaskets} grocery baskets and {FEATURED_MONTH_ASSUMPTIONS.inexpensiveMeals} inexpensive meals.
-        Beer is a separate comparison (Numbeo’s restaurant draft-beer price, approximately one pint) and is not included in the example month.
+      <InfoDetails label="Sources & example-month assumptions" className="mt-1"><p>
+        All amounts are in USD.<br /> Grocery basket: {FEATURED_GROCERY_BASKET} (pound-based data converted to metric quantities).<br />
+        The example month adds 1BR rent outside the centre, basic utilities for an 85 m² apartment, phone, internet, one monthly public transport pass, {FEATURED_MONTH_ASSUMPTIONS.groceryBaskets} grocery baskets and {FEATURED_MONTH_ASSUMPTIONS.inexpensiveMeals} inexpensive meals.<br />
+        Beer is a separate comparison (Numbeo’s restaurant draft-beer price, approximately one pint) and is not included in the example month.<br />
         It is an illustration for one person, not a complete or typical budget; other food, healthcare, taxes, insurance and discretionary costs are not included.
       </p>
-      <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
-        Source: Numbeo city price tables (latest reported data: {FEATURED_CITIES.map((city, i) => (<span key={city.id}>{i > 0 && "; "}<a href={city.source} className="underline" target="_blank" rel="noreferrer">{city.name}</a> {city.updated}</span>))}). See <a href={FEATURED_CITY_SOURCES.rents} className="underline" target="_blank" rel="noreferrer">comparable rents</a> and <a href={FEATURED_CITY_SOURCES.methodology} className="underline" target="_blank" rel="noreferrer">data methodology</a>.
+      <p>
+        Source: Numbeo city price tables (latest reported data: {FEATURED_CITIES.map((city, i) => (<span key={city.id}>{i > 0 && "; "}<a href={city.source} className="underline" target="_blank" rel="noreferrer">{city.name}</a> {city.updated}</span>))}).<br /> See <a href={FEATURED_CITY_SOURCES.rents} className="underline" target="_blank" rel="noreferrer">comparable rents</a> and <a href={FEATURED_CITY_SOURCES.methodology} className="underline" target="_blank" rel="noreferrer">data methodology</a>.<br />
         Contributor-based price estimates and exchange rates change; these are dated examples, not live quotes or the calculator&apos;s separate citywide budget assumptions.
-      </p>
+      </p></InfoDetails>
     </section>
   );
 }

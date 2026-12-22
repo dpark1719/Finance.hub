@@ -286,8 +286,7 @@ export default function FlowsPage() {
           Asset classes
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-          Compare price changes across metals, commodities, crypto, indices,
-          and macro indicators. {assets.length} of 60 series available. Missing or stale quotes are omitted. Returns measure price changes only.
+          {assets.length} of 60 series · Price returns only · Missing or stale quotes omitted.
         </p>
       </header>
 
@@ -312,7 +311,7 @@ export default function FlowsPage() {
         <p className="text-sm text-slate-500 dark:text-zinc-500">Loading market snapshot…</p>
       )}
       {error && !loading && (
-        <p className="text-sm text-red-400">{error}</p>
+        <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
       )}
 
       {!loading && !error && (
@@ -458,15 +457,15 @@ export default function FlowsPage() {
                         >
                           <div className="text-xs font-medium text-slate-500 dark:text-zinc-500">{label} Leader</div>
                           <div className="mt-1 flex items-center gap-1.5">
-                            <span className="text-sm font-semibold text-emerald-400">{best.name}</span>
-                            <span className="text-xs tabular-nums text-emerald-300">
+                            <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">{best.name}</span>
+                            <span className="text-xs tabular-nums text-emerald-700 dark:text-emerald-300">
                               {best[`change${label === "1D" ? "1d" : label === "1W" ? "1w" : label === "1M" ? "1m" : "Ytd"}` as keyof FlowAsset] as number > 0 ? "+" : ""}
                               {(best[`change${label === "1D" ? "1d" : label === "1W" ? "1w" : label === "1M" ? "1m" : "Ytd"}` as keyof FlowAsset] as number).toFixed(1)}%
                             </span>
                           </div>
                           <div className="mt-1 flex items-center gap-1.5">
-                            <span className="text-sm font-semibold text-red-400">{worst.name}</span>
-                            <span className="text-xs tabular-nums text-red-300">
+                            <span className="text-sm font-semibold text-red-700 dark:text-red-400">{worst.name}</span>
+                            <span className="text-xs tabular-nums text-red-700 dark:text-red-300">
                               {(worst[`change${label === "1D" ? "1d" : label === "1W" ? "1w" : label === "1M" ? "1m" : "Ytd"}` as keyof FlowAsset] as number).toFixed(1)}%
                             </span>
                           </div>
@@ -512,7 +511,7 @@ export default function FlowsPage() {
                               <td
                                 key={j}
                                 className={`py-2.5 pr-4 text-right tabular-nums font-medium ${
-                                  v > 0 ? "text-emerald-400" : v < 0 ? "text-red-400" : "text-slate-500 dark:text-zinc-500"
+                                  v > 0 ? "text-emerald-700 dark:text-emerald-400" : v < 0 ? "text-red-700 dark:text-red-400" : "text-slate-500 dark:text-zinc-500"
                                 }`}
                               >
                                 {v > 0 ? "+" : ""}
@@ -551,7 +550,7 @@ export default function FlowsPage() {
               <div className="flex min-h-[280px] flex-col rounded-2xl border border-slate-200 dark:border-zinc-800 p-4"
                 style={{ backgroundColor: "var(--card)" }}
               >
-                <h3 className="text-center text-sm font-semibold text-emerald-400">
+                <h3 className="text-center text-sm font-semibold text-emerald-700 dark:text-emerald-400">
                   Gainers
                 </h3>
                 <div className="mt-3 flex flex-1 flex-col gap-3">
@@ -584,7 +583,7 @@ export default function FlowsPage() {
                               }
                             />
                           </div>
-                          <div className="mt-2 text-center text-lg font-bold tabular-nums text-emerald-300">
+                          <div className="mt-2 text-center text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
                             +{a.change1m.toFixed(1)}%
                           </div>
                           <div className="text-center text-[11px] tabular-nums text-slate-500 dark:text-zinc-500">
@@ -619,7 +618,7 @@ export default function FlowsPage() {
               <div className="flex min-h-[280px] flex-col rounded-2xl border border-slate-200 dark:border-zinc-800 p-4"
                 style={{ backgroundColor: "var(--card)" }}
               >
-                <h3 className="text-center text-sm font-semibold text-red-400">
+                <h3 className="text-center text-sm font-semibold text-red-700 dark:text-red-400">
                   Decliners
                 </h3>
                 <div className="mt-3 flex flex-1 flex-col gap-3">
@@ -652,7 +651,7 @@ export default function FlowsPage() {
                               }
                             />
                           </div>
-                          <div className="mt-2 text-center text-lg font-bold tabular-nums text-red-300">
+                          <div className="mt-2 text-center text-lg font-bold tabular-nums text-red-700 dark:text-red-300">
                             {a.change1m.toFixed(1)}%
                           </div>
                           <div className="text-center text-[11px] tabular-nums text-slate-500 dark:text-zinc-500">
@@ -670,9 +669,9 @@ export default function FlowsPage() {
               style={{ backgroundColor: "var(--card)" }}
             >
               <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-600 dark:text-zinc-400">
-                <span className="text-emerald-400">Rising</span>
+                <span className="text-emerald-700 dark:text-emerald-400">Rising</span>
                 <span className="text-slate-500 dark:text-zinc-500">Market breadth</span>
-                <span className="text-red-400">Falling</span>
+                <span className="text-red-700 dark:text-red-400">Falling</span>
               </div>
               <div className="flex h-4 w-full overflow-hidden rounded-full bg-white dark:bg-zinc-900 ring-1 ring-slate-200 dark:ring-zinc-800">
                 <div
@@ -716,7 +715,7 @@ export default function FlowsPage() {
                     </div>
                     <div
                       className={`mt-1 text-sm font-bold tabular-nums ${
-                        up ? "text-emerald-300" : "text-red-300"
+                        up ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"
                       }`}
                     >
                       {a.change1m > 0 ? "+" : ""}

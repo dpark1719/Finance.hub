@@ -1,5 +1,7 @@
 "use client";
 
+import { InfoDetails } from "@/components/InfoDetails";
+
 import { useCallback, useMemo, useState } from "react";
 import { LiveListingsPanel } from "@/components/LiveListingsPanel";
 import type { ListingSearchParams } from "@/lib/car-search";
@@ -374,10 +376,10 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                       <p className="mt-2 text-xs text-slate-600 dark:text-zinc-600">
                         e.g. {sample.years[1] >= currentYear ? "New" : ""} {sample.make} {sample.model}
                       </p>
-                      <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-500">
-                        Estimated depreciation of ${formatMoney(costs.depreciation)}/mo is separate from cash expenses.
-                        Assumes 1,000 mi/mo, $3.50/gal and 13¢/kWh. Taxes and title are extra.
-                      </p>
+                      <InfoDetails label="Ownership assumptions"><p>
+                        Estimated depreciation of ${formatMoney(costs.depreciation)}/mo is separate from cash expenses.<br />
+                        Assumes 1,000 mi/mo, $3.50/gal and 13¢/kWh.<br /> Taxes and title are extra.
+                      </p></InfoDetails>
                     </div>
                   )}
                 </button>
@@ -514,7 +516,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
 
             {/* Results */}
             <div className="mt-5">
-              <p className="text-sm">{finderResults.length} modeled groups shown. These are estimates. Enter your ZIP for marketplace searches. Use the separate inventory search above for dealer listings.</p>
+              <p className="text-sm">{finderResults.length} modeled groups · Estimates only</p><InfoDetails label="Finding actual listings"><p>Enter your ZIP for marketplace searches.<br /> Use the separate inventory search above for dealer listings.</p></InfoDetails>
               {finderMinYear > finderMaxYear && <p role="alert">Check the year range.</p>}
               {finderResults.length === 0 ? (
                 <p className="mt-4 text-center text-sm text-slate-500 dark:text-zinc-500">No vehicles match your filters and budget. Try broadening your search.</p>

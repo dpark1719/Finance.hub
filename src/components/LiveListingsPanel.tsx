@@ -1,4 +1,6 @@
 "use client";
+
+import { InfoDetails } from "@/components/InfoDetails";
 import { useEffect, useRef, useState } from "react";
 import { compareDealerPrice } from "@/lib/car-comparison";
 import type { searchListings } from "@/lib/marketcheck";
@@ -138,17 +140,17 @@ export function LiveListingsPanel({ budget, initial }: { budget: number; initial
         >
           {busy ? "Checking…" : "Search dealers"}
         </button>
-        <p className="col-span-2 self-end text-xs">
-          Blank maximum uses the recommended tier (${fmt(budget)}). Radius
-          choices are 25, 50, 100 or 200 miles. Dealer feed capped at 100 miles; marketplace links retain the selected radius.
-        </p>
+        <InfoDetails label="Search limits" className="col-span-2 self-end"><p>
+          Blank maximum uses the recommended tier (${fmt(budget)}).<br /> Radius
+          choices are 25, 50, 100 or 200 miles.<br /> Dealer feed capped at 100 miles; marketplace links retain the selected radius.
+        </p></InfoDetails>
       </form>
       {selected && <>
         <CarPriceReference key={query.toString()} query={selected} prices={data?.listings.map(x=>x.price)} nationwide={data?.nationwide} searchedRadius={data?.searchedRadius} busy={busy} checked={!!data||!!error}/>
         <div className="mt-3 rounded-lg border p-3 text-xs dark:border-zinc-700">
           <p className="font-medium">Selected search: {selected.yearMin}–{selected.yearMax} {selected.make} {selected.model} · {selected.condition} · ${fmt(selected.priceMin)}–${fmt(selected.priceMax)} · ≤{fmt(selected.maxMiles)} mi · {selected.radiusMiles} mi from {selected.zip}</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">{external.map(link=><a key={link.id} className="rounded-lg border px-3 py-2 text-blue-700 dark:border-zinc-700 dark:text-blue-300" href={link.href} target="_blank" rel="noreferrer"><span className="block font-semibold">{link.label} ↗</span>{link.note&&<span className="mt-1 block text-slate-500">{link.note}</span>}</a>)}</div>
-          <p className="mt-2 text-slate-500">Dealers frequently publish the same car across marketplaces. Compare VINs, not listing counts. Each site can adjust filters or include sponsored/delivery listings; double-check its active filters, including fuel. Our dealer search independently checks the requested criteria.</p>
+          <InfoDetails label="About marketplace results"><p>Dealers frequently publish the same car across marketplaces.<br /> Compare VINs, not listing counts.<br /> Each site can adjust filters or include sponsored/delivery listings; double-check its active filters, including fuel.<br /> Our dealer search independently checks the requested criteria.</p></InfoDetails>
         </div>
       </>}
       <div aria-live="polite" className="mt-3 text-sm">
@@ -158,7 +160,7 @@ export function LiveListingsPanel({ budget, initial }: { budget: number; initial
             <p>
               MarketCheck · Checked {new Date(data.checkedAt).toLocaleString()}{" "}
               · within {data.searchedRadius} mi · {data.listings.length} matches from {data.examined} records
-              checked. Results may be cached for 15 minutes. Confirm
+              checked.<br /> Results may be cached for 15 minutes.<br /> Confirm
               availability with the dealer.
             </p>
             {!data.listings.length && (
@@ -184,7 +186,7 @@ export function LiveListingsPanel({ budget, initial }: { budget: number; initial
                     {fmt(x.miles)} mi · {Math.round(x.dist)} mi away · Seen{" "}
                     {x.seen.slice(0, 10)}
                   </p>
-                  {comparison ? <p className="mt-1 text-xs">{Math.abs(comparison.relativePct).toFixed(1)}% {comparison.relativePct <= 0 ? "below" : "above"} median asking price (${fmt(comparison.median)}) among {comparison.samples} similar listings in this search. Not a valuation.</p> : <p className="mt-1 text-xs text-slate-500">Insufficient comparable listings for a price comparison.</p>}
+                  {comparison ? <p className="mt-1 text-xs">{Math.abs(comparison.relativePct).toFixed(1)}% {comparison.relativePct <= 0 ? "below" : "above"} median asking price (${fmt(comparison.median)}) among {comparison.samples} similar listings in this search.<br /> Not a valuation.</p> : <p className="mt-1 text-xs text-slate-500">Insufficient comparable listings for a price comparison.</p>}
                   <p className="text-blue-700 underline dark:text-blue-300">
                     {x.dealer || "Dealer listing"} ↗
                   </p>
