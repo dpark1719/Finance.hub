@@ -283,7 +283,7 @@ export default function FlowsPage() {
 
       <header className="mb-8">
         <h1 className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
-          Market momentum
+          Asset classes
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
           Compare price changes across metals, commodities, crypto, indices,

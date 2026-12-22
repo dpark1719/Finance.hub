@@ -5,7 +5,10 @@ import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CardNews } from "@/components/CardNews";
-import { RewardsGuide } from "@/components/RewardsGuide";
+import { CardNetworkLogo } from "@/components/CardNetworkLogo";
+import {useRakutenCardOffers} from "@/components/RakutenCardOffers";
+import {RAKUTEN_CARD_SOURCE,rakutenOfferForCard} from "@/lib/rakuten-card-offers";
+import {referralForCard} from "@/lib/card-referrals";
 import { netBonus, monthlySpendRequired, type CreditCardDto as CreditCard } from "@/lib/card-offers";
 type BizFilter = "all" | "personal" | "business";
 type RewardFilter = "all" | "travel" | "cashback";
@@ -43,6 +46,7 @@ export default function CreditCardsPage() {
   const [sourceDate, setSourceDate] = useState("");
   const [checked, setChecked] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const portal=useRakutenCardOffers(refresh);
   const [saveError, setSaveError] = useState(false);
   const bookmarksReady = useRef(false);
 
@@ -254,6 +258,7 @@ export default function CreditCardsPage() {
           depend on redemption. For Chase, Amex and programs without a specific
           assumption we use 1¢ each.
         </p>
+        <p className="mt-2 text-xs text-slate-500">Card footers show extra Rakuten application rewards when listed, and issuer referral rewards earned by eligible existing cardholders. Compare direct, portal and referral channels; do not assume they stack. <a href={RAKUTEN_CARD_SOURCE} target="_blank" rel="noreferrer" className="underline">Rakuten finance offers ↗</a> · {portal.live?"Public listing checked ":"Last verified snapshot "}{new Date(portal.checkedAt).toLocaleDateString()}{portal.failed?" (live listing unavailable)":""}.</p>
         {saveError && <p role="alert">Bookmarks could not sync. Try again.</p>}
         {checked && outdated && (
           <p role="alert" className="mt-3 font-semibold">
@@ -268,7 +273,6 @@ export default function CreditCardsPage() {
         )}
       </header>
       <CardNews />
-      <RewardsGuide />
 
       <section className="mb-8 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/60 p-4">
         <div className="mb-4 rounded-lg border p-3 dark:border-zinc-700">
@@ -421,6 +425,8 @@ export default function CreditCardsPage() {
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((c) => {
             const net = netBonus(c);
+            const referral=referralForCard(c);
+            const rakuten=rakutenOfferForCard(portal.offers,c);
             const noFee = !outdated && c.annualFee === 0;
             return (
               <li
@@ -540,10 +546,12 @@ export default function CreditCardsPage() {
                 >
                   Check issuer terms ↗
                 </a>
-                <div className="mt-4">
-                  <span className="inline-flex rounded-md border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900/50 px-2 py-1 text-xs font-medium text-slate-700 dark:text-zinc-300">
-                    {c.network}
-                  </span>
+                <div className="mt-4 border-t border-slate-200 pt-3 dark:border-zinc-800">
+                  {rakuten&&<div className="mb-2 rounded-lg border border-emerald-200 p-2 text-xs dark:border-emerald-900"><p className="font-semibold text-emerald-700 dark:text-emerald-400">Rakuten application reward: {rakuten.upTo?"up to ":""}{rakuten.amount.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0})}</p><p className="mt-1">Extra for eligible approved applicants, subject to tracked application and offer terms. {portal.live?"Public listing":"Dated snapshot"} · <a href={rakuten.url} target="_blank" rel="noreferrer" className="underline text-blue-700 dark:text-blue-300">Check portal ↗</a></p></div>}
+                  <div className="flex items-end justify-between gap-3">
+                    <div className="min-w-0 text-xs"><p className="font-medium">Refer-a-friend bonus</p>{referral?<><p className="mt-1 font-semibold">{referral.amount}{referral.cap&&<span className="font-normal text-slate-500"> · cap {referral.cap}</span>}</p><p className="mt-1 text-slate-500">{referral.note} <a href={referral.url} target="_blank" rel="noreferrer" className="underline">Terms ↗</a></p></>:<p className="mt-1 text-slate-500">No verified public amount</p>}</div>
+                    <CardNetworkLogo network={c.network}/>
+                  </div>
                 </div>
               </li>
             );

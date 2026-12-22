@@ -13,7 +13,7 @@ const links: { href: string; label: string; navAriaLabel?: string }[] = [
   { href: "/rates", label: "Rates" },
   { href: "/savings", label: "Savings" },
   { href: "/credit-cards", label: "Cards" },
-  { href: "/flows", label: "Momentum" },
+  { href: "/flows", label: "Asset Classes" },
   {
     href: "/polymarket",
     label: "Probabilities",

@@ -202,7 +202,7 @@ const sections: Section[] = [
   },
   {
     href: "/flows",
-    title: "Market Momentum",
+    title: "Asset Classes",
     description: "Compare price returns across commodities, indices and more",
     icon: icons.trending,
   },

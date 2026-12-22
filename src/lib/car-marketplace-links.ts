@@ -63,8 +63,46 @@ export function slugPart(s: string): string {
     .replace(/^-|-$/g, "");
 }
 
-function carsComModelParam(make: string, model: string): string {
-  return `${slugPart(make)}-${slugPart(model)}`;
+// Cars.com uses underscores INSIDE make/model names, and only a single
+// hyphen BETWEEN the make and model (e.g. mercedes_benz-c_class).
+// See its actual model checkboxes and canonical shopping pages.
+function carsComToken(s: string): string {
+  return slugPart(s.replace(/\+/g, " plus")).replace(/-/g, "_");
+}
+
+function appendCarsComVehicle(p: URLSearchParams, make: string, model: string) {
+  const makeId = carsComToken(make);
+  let modelId = carsComToken(model);
+  // Tolerate an already-entered make in the model box.
+  if (modelId.startsWith(makeId + "_")) modelId = modelId.slice(makeId.length + 1);
+  const aliases: Record<string, {model: string; body?: string}> = {
+    "honda-crv": {model: "cr_v"},
+    "honda-hrv": {model: "hr_v"},
+    "ford-f150": {model: "f_150"},
+    "honda-civic_hatchback": {model: "civic", body: "hatchback"},
+    "honda-civic_sedan": {model: "civic", body: "sedan"},
+    "mazda-mazda3_hatchback": {model: "mazda3", body: "hatchback"},
+    "mazda-mazda3_sedan": {model: "mazda3", body: "sedan"},
+    "mazda-mazda_3": {model: "mazda3"},
+    "subaru-impreza_hatchback": {model: "impreza", body: "hatchback"},
+  };
+  const alias = aliases[makeId + "-" + modelId];
+  // Some catalog labels are vehicle families, not individual Cars.com models.
+  // Select the provider's relevant variants rather than sending an invalid model.
+  // These identifiers are taken from the public BMW and Lexus model filters.
+  const families: Record<string, string[]> = {
+    "bmw-3_series": ["320","328","328_gran_turismo","330","330e","335","m340"],
+    "bmw-5_series": ["525","528","530","530e","535","535_gran_turismo","540","550_gran_turismo","m550"],
+    "lexus-es": ["es_300","es_300h","es_330","es_350"],
+    "lexus-is": ["is_250","is_300","is_350","is_f"],
+    "lexus-rx": ["rx_300","rx_330","rx_350","rx_350h","rx_350l","rx_450h","rx_450h_plus","rx_500h"],
+    "lexus-nx": ["nx_200t","nx_300","nx_300h","nx_350","nx_350h","nx_450h_plus"],
+  };
+  p.append("makes[]", makeId);
+  for (const id of families[makeId + "-" + modelId] ?? [alias?.model ?? modelId]) {
+    p.append("models[]", makeId + "-" + id);
+  }
+  if (alias?.body) p.append("body_style_slugs[]", alias.body);
 }
 
 
@@ -77,8 +115,7 @@ export function buildExactCarsComSearchLink(q: ListingSearchParams): Marketplace
     price_min: String(q.priceMin), price_max: String(q.priceMax),
     mileage_max: String(q.maxMiles),
   });
-  p.append("makes[]", slugPart(q.make));
-  p.append("models[]", carsComModelParam(q.make,q.model));
+  appendCarsComVehicle(p,q.make,q.model);
   if(q.fuel==="hybrid" || q.fuel==="electric") p.append("fuel_slugs[]", q.fuel);
   return {id:"carscom",label:"Cars.com",href:"https://www.cars.com/shopping/results/?"+p.toString()};
 }
@@ -141,7 +178,6 @@ export function buildSingleMarketplaceSearchLink(
   const zip = zip5(opts.zip);
   const makeS = slugPart(opts.make);
   const modelS = slugPart(opts.model);
-  const carsModel = carsComModelParam(opts.make, opts.model);
   const yearMin = opts.yearMin;
   const yearMax = opts.yearMax;
   const used = opts.rowIsUsed;
@@ -180,8 +216,7 @@ export function buildSingleMarketplaceSearchLink(
   if (marketplace === "carscom") {
     const cc = new URLSearchParams();
     cc.set("stock_type", used ? "used" : "new");
-    cc.append("makes[]", makeS);
-    cc.append("models[]", carsModel);
+    appendCarsComVehicle(cc,opts.make,opts.model);
     // The exact model is the key; do not guess a body style from a catalog category.
     const fs = carsComFuelSlug(opts.fuel);
     if (fs) cc.append("fuel_slugs[]", fs);

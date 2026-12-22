@@ -117,7 +117,7 @@ describe('All-in currency quotes',()=>{
  });
 });
 
-import {buildExactCarsComSearchLink, buildPeerMarketplaceSingleLink, defaultCraigslistSubdomainFromZip} from "./car-marketplace-links";
+import {buildExactCarsComSearchLink, buildSingleMarketplaceSearchLink, buildPeerMarketplaceSingleLink, defaultCraigslistSubdomainFromZip} from "./car-marketplace-links";
 import {parseSearch} from "./car-search";
 import {cardOffers} from "./card-offers";
 describe("Specific inventory searches",()=>{
@@ -126,6 +126,31 @@ describe("Specific inventory searches",()=>{
     expect(q).toBeTruthy();
     const p=new URL(buildExactCarsComSearchLink(q).href).searchParams;
     expect(Object.fromEntries(p)).toMatchObject({"makes[]":"honda","models[]":"honda-civic",year_min:"2020",year_max:"2021",price_min:"10000",price_max:"20000",mileage_max:"75000",maximum_distance:"25",zip:"53703",stock_type:"used"});
+  });
+  it("uses Cars.com canonical make/model identifiers, not hyphenized display names",()=>{
+    const base={zip:"53703",yearMin:2018,yearMax:2022,priceMin:10000,priceMax:25000,maxMiles:100000,radiusMiles:50,condition:"used",fuel:"any"} as const;
+    for(const [make,model,makeId,modelId] of [
+      ["Honda","CR-V","honda","honda-cr_v"],
+      ["Honda","Civic Si","honda","honda-civic_si"],
+      ["Mercedes-Benz","C-Class","mercedes_benz","mercedes_benz-c_class"],
+      ["Tesla","Model 3","tesla","tesla-model_3"],
+      ["Lexus","ES 300h","lexus","lexus-es_300h"],
+      ["Lexus","NX 450h+","lexus","lexus-nx_450h_plus"],
+      ["Honda","CRV","honda","honda-cr_v"],
+      ["Ford","F-150","ford","ford-f_150"],
+      ["Ford","Ford F-150","ford","ford-f_150"],
+    ]) {
+      const p=new URL(buildExactCarsComSearchLink({...base,make,model}).href).searchParams;
+      expect(p.get("makes[]")).toBe(makeId);
+      expect(p.get("models[]")).toBe(modelId);
+    }
+    const p=new URL(buildExactCarsComSearchLink({...base,make:"Mazda",model:"Mazda3 Hatchback"}).href).searchParams;
+    expect(p.get("models[]")).toBe("mazda-mazda3");
+    expect(p.get("body_style_slugs[]")).toBe("hatchback");
+    const family=new URL(buildExactCarsComSearchLink({...base,make:"Lexus",model:"ES"}).href).searchParams;
+    expect(family.getAll("models[]")).toEqual(["lexus-es_300","lexus-es_300h","lexus-es_330","lexus-es_350"]);
+    const row=new URL(buildSingleMarketplaceSearchLink("carscom",{make:"Honda",model:"CR-V",zip:"53703",yearMin:2018,yearMax:2022,maxPrice:25000,rowIsUsed:true,fuel:"gas",primaryBodyType:"suv",estimatedPriceMin:15000,estimatedPriceMax:24000}).href).searchParams;
+    expect(row.get("models[]")).toBe("honda-cr_v");
   });
   it("uses Madison instead of LA and structured Craigslist year fields",()=>{
     expect(defaultCraigslistSubdomainFromZip("53703")).toBe("madison");
@@ -207,4 +232,32 @@ describe("Wise public estimates",()=>{
   expect(normalizeWiseQuote({...raw,paymentOptions:[{...method,price:{total:{value:{amount:11.67,currency:"JPY"}}}}]},"USD","JPY",1000,now)).toBeNull();
   expect(validWiseAmount("JPY",1.5)).toBe(false);expect(validWiseAmount("USD",1.5)).toBe(true);
  });
+});
+
+import {parseRakutenCardOffers,rakutenSnapshot} from "./rakuten-card-offers";
+describe("Rakuten card application portal",()=>{
+ const listing=(slug:string,reward:string)=>`<a href="https://www.rakuten.com/shop/${slug}" role="group"><span>${reward}</span><span>was $50</span></a>`;
+ it("extracts the current advertised amounts and preserves up-to terms",()=>{
+  const html=listing("citistrataelitecard","$325 Cash Back")+listing("chasefreedomunlimited","Up to $100 Cash Back")+listing("sofi","$500 Cash Back");
+  expect(parseRakutenCardOffers(html).map(o=>({slug:o.slug,amount:o.amount,upTo:o.upTo}))).toEqual([{slug:"citistrataelitecard",amount:325,upTo:false},{slug:"chasefreedomunlimited",amount:100,upTo:true}]);
+ });
+ it("deduplicates identical offers and rejects conflicting prices",()=>{
+  expect(parseRakutenCardOffers(listing("citidoublecashcard","$255 Cash Back").repeat(2))).toHaveLength(1);
+  expect(parseRakutenCardOffers(listing("citidoublecashcard","$255 Cash Back")+listing("citidoublecashcard","$50 Cash Back"))).toHaveLength(0);
+  expect(rakutenSnapshot()).toHaveLength(9);
+ });
+});
+
+import {referralForCard} from "./card-referrals";
+import {rakutenOfferForCard} from "./rakuten-card-offers";
+it("attaches referral and portal awards only to matching card products",()=>{
+ const freedom={issuer:"Chase",name:"Freedom Unlimited",isBusinessCard:false};
+ expect(referralForCard(freedom)).toMatchObject({amount:"$50",cap:"$500/year"});
+ expect(rakutenOfferForCard(rakutenSnapshot(),freedom)).toMatchObject({amount:100,upTo:true});
+ const premium={issuer:"Bank of America",name:"Premium Rewards",isBusinessCard:false};
+ expect(rakutenOfferForCard(rakutenSnapshot(),premium)).toMatchObject({amount:285});
+ expect(rakutenOfferForCard(rakutenSnapshot(),{...premium,name:"Premium Rewards Elite"})).toBeNull();
+ expect(rakutenOfferForCard(rakutenSnapshot(),{...premium,isBusinessCard:true})).toBeNull();
+ expect(referralForCard({issuer:"Citi",name:"Strata Premier",isBusinessCard:false})).toBeNull();
+ expect(referralForCard({issuer:"Chase",name:"Sapphire Reserve Business",isBusinessCard:true})).toBeNull();
 });
