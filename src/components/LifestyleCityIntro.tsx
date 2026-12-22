@@ -4,16 +4,19 @@ import { useState, type CSSProperties } from "react";
 import {
   FEATURED_CITIES,
   FEATURED_CITY_SOURCES,
+  FEATURED_GROCERY_BASKET,
+  FEATURED_MONTH_ASSUMPTIONS,
   featuredRentComparison,
   type FeaturedCity,
 } from "@/lib/lifestyle-featured-cities";
 import styles from "./LifestyleCityIntro.module.css";
 
-const dollar = (v: number) =>
+const dollar = (v: number, cents = false) =>
   v.toLocaleString("en-US", {
     style: "currency",
     currency: "USD",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: cents ? 2 : 0,
+    maximumFractionDigits: cents ? 2 : 0,
   });
 
 const palette: Record<FeaturedCity["visual"], { panel: string; art: string; bar: string; caption: string; landmark: string }> = {
@@ -41,10 +44,10 @@ const palette: Record<FeaturedCity["visual"], { panel: string; art: string; bar:
 };
 
 const METRICS = [
-  { key: "rent", label: "Rent", description: "1-bedroom outside city centre", units: "USD / month" },
-  { key: "costPlusRent", label: "Living costs", description: "Living costs + rent", units: "NYC = 100" },
-  { key: "groceries", label: "Groceries", description: "Grocery prices", units: "NYC = 100" },
-  { key: "restaurants", label: "Dining", description: "Restaurant prices", units: "NYC = 100" },
+  { key: "rent", label: "Rent", description: "1-bedroom outside city centre", units: "USD / month", suffix: "/ mo", cents: false },
+  { key: "monthlyExample", label: "Example month", description: "Illustrative monthly subtotal", units: "USD / month", suffix: "/ mo", cents: false },
+  { key: "groceries", label: "Groceries", description: "Seven-item grocery basket", units: "USD / basket", suffix: "/ basket", cents: true },
+  { key: "meal", label: "Dining", description: "Inexpensive restaurant meal", units: "USD / meal", suffix: "/ meal", cents: true },
 ] as const;
 type Metric = (typeof METRICS)[number]["key"];
 
@@ -104,7 +107,7 @@ export default function LifestyleCityIntro({ onCitySelect }: { onCitySelect: (ci
   const { highest, lowest, gap, ratio } = featuredRentComparison();
   const selectedMetric = METRICS.find(m => m.key === metric)!;
   const maxMetric = Math.max(...FEATURED_CITIES.map(city => city[metric]));
-  const metricAmount = (city: FeaturedCity) => metric === "rent" ? dollar(city.rent) : city[metric].toFixed(1);
+  const metricAmount = (city: FeaturedCity) => dollar(city[metric], selectedMetric.cents);
   return (
     <section aria-labelledby="featured-city-heading" className="mt-8 rounded-2xl border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/50 sm:p-6">
       <div className={`${styles.header} flex flex-wrap items-end justify-between gap-4`}>
@@ -153,7 +156,7 @@ export default function LifestyleCityIntro({ onCitySelect }: { onCitySelect: (ci
               <div className="flex flex-1 flex-col p-4">
                 <h3 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">{city.name}</h3>
                 <p className="text-xs text-slate-500 dark:text-zinc-400">{city.country}</p>
-                <p className="mt-4 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">{metricAmount(city)}<span className="ml-1 text-xs font-normal text-slate-500 dark:text-zinc-400">{metric === "rent" ? "/ mo" : " index"}</span></p>
+                <p className="mt-4 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">{metricAmount(city)}<span className="ml-1 text-xs font-normal text-slate-500 dark:text-zinc-400">{selectedMetric.suffix}</span></p>
                 <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">{selectedMetric.description}</p>
                 <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-zinc-700" aria-hidden="true">
                   <div style={{ width: `${city[metric] / maxMetric * 100}%` }} className={`${styles.bar} h-full rounded-full ${color.bar}`}/>
@@ -162,7 +165,7 @@ export default function LifestyleCityIntro({ onCitySelect }: { onCitySelect: (ci
                   {METRICS.filter(m => m.key !== metric).map(m => (
                     <div key={m.key} className="flex items-center justify-between gap-2">
                       <dt className="text-slate-600 dark:text-zinc-400">{m.key === "rent" ? "1-bedroom rent" : m.description}</dt>
-                      <dd className="font-semibold tabular-nums text-slate-900 dark:text-white">{m.key === "rent" ? dollar(city.rent) : city[m.key].toFixed(1)}</dd>
+                      <dd className="font-semibold tabular-nums text-slate-900 dark:text-white">{dollar(city[m.key], m.cents)}</dd>
                     </div>
                   ))}
                 </dl>
@@ -176,13 +179,16 @@ export default function LifestyleCityIntro({ onCitySelect }: { onCitySelect: (ci
         })}
       </div>
       <p className="mt-3 text-xs text-slate-500 dark:text-zinc-400" aria-live="polite">
-        Comparing: {selectedMetric.description} · {selectedMetric.units}. Bars are relative to the highest value shown.
+        Comparing: {selectedMetric.description} · {selectedMetric.units}. Bars are relative to the highest amount shown.
       </p>
       <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
-        Sources: Numbeo&apos;s <a href={FEATURED_CITY_SOURCES.rents} className="underline" target="_blank" rel="noreferrer">one-bedroom rent table</a>, <a href={FEATURED_CITY_SOURCES.indices} className="underline" target="_blank" rel="noreferrer">cost of living indices</a> and <a href={FEATURED_CITY_SOURCES.methodology} className="underline" target="_blank" rel="noreferrer">index definitions</a>.
-        All indices use New York City = 100; lower is less expensive. Rents are contributor-based estimates in USD, not verified listings.
-        Values are a dated snapshot for comparison, not a live quote; the calculator uses separate citywide budget assumptions.
-        Housing sizes, exchange rates and actual lifestyle costs vary.
+        All amounts are in USD. Grocery basket: {FEATURED_GROCERY_BASKET} (pound-based data converted to metric quantities).
+        The example month adds 1BR rent outside the centre, basic utilities for an 85 m² apartment, phone, internet, one monthly public transport pass, {FEATURED_MONTH_ASSUMPTIONS.groceryBaskets} grocery baskets and {FEATURED_MONTH_ASSUMPTIONS.inexpensiveMeals} inexpensive meals.
+        It is an illustration for one person, not a complete or typical budget; other food, healthcare, taxes, insurance and discretionary costs are not included.
+      </p>
+      <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+        Source: Numbeo city price tables (latest reported data: {FEATURED_CITIES.map((city, i) => (<span key={city.id}>{i > 0 && "; "}<a href={city.source} className="underline" target="_blank" rel="noreferrer">{city.name}</a> {city.updated}</span>))}). See <a href={FEATURED_CITY_SOURCES.rents} className="underline" target="_blank" rel="noreferrer">comparable rents</a> and <a href={FEATURED_CITY_SOURCES.methodology} className="underline" target="_blank" rel="noreferrer">data methodology</a>.
+        Contributor-based price estimates and exchange rates change; these are dated examples, not live quotes or the calculator&apos;s separate citywide budget assumptions.
       </p>
     </section>
   );
