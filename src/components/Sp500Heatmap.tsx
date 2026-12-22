@@ -338,11 +338,13 @@ export function IndexHeatmap({
   apiPath,
   title,
   description,
+  onCollapse,
 }: {
   onSelectSymbol: (finnhubSymbol: string) => void;
   apiPath: string;
   title: string;
   description: string;
+  onCollapse?: () => void;
 }) {
   const [heatmapRange, setHeatmapRange] = useState<HeatmapRangeKey>("1d");
   const [periodLabel, setPeriodLabel] = useState("1 day");
@@ -426,23 +428,18 @@ export function IndexHeatmap({
   );
 
   return (
-    <section className="mt-10 border-t border-slate-200 dark:border-zinc-800 pt-10">
-      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+    <section className="min-w-0">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
           <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{title}</h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500 dark:text-zinc-500">{description}</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">Color shows return; tile size reflects market cap and move size. Click a ticker to open its report.</p>
         </div>
-        {generatedAt && (
-          <p className="font-mono text-xs text-slate-600 dark:text-zinc-600">
-            Updated {new Date(generatedAt).toLocaleString()}
-            {refreshAfter && (
-              <span className="block text-slate-600 dark:text-zinc-700 sm:inline sm:before:content-['·_']">
-                Next refresh ~ {new Date(refreshAfter).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-              </span>
-            )}
-          </p>
-        )}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {generatedAt && <span className="font-mono text-slate-600 dark:text-zinc-400">Updated {new Date(generatedAt).toLocaleString()}{refreshAfter && ` · Next ~ ${new Date(refreshAfter).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}</span>}
+          {onCollapse && <button type="button" aria-expanded={true} aria-label={`Hide ${title}`} onClick={onCollapse} className="rounded-lg border px-2.5 py-1.5 font-medium hover:border-blue-500 dark:border-zinc-700">Hide</button>}
+        </div>
       </div>
+      <details className="mb-3 text-xs text-slate-500 dark:text-zinc-400"><summary className="cursor-pointer">How to read the heatmap</summary><p className="mt-1">{description}</p></details>
 
       <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Heatmap time period">
         {HEATMAP_RANGE_OPTIONS.map(({ key, label }) => (
@@ -485,10 +482,10 @@ export function IndexHeatmap({
       )}
 
       {tree.length > 0 && (
-        <div
-          className="w-full rounded-xl border border-slate-300 dark:border-zinc-800 bg-slate-200 dark:bg-[#050506] p-1 sm:p-2"
-          style={{ height: "min(70vh, 640px)", minHeight: 480 }}
-        >
+        <>
+        <p className="mb-2 text-xs text-slate-500 lg:hidden">Scroll horizontally to explore the full-size heatmap.</p>
+        <div className="w-full overflow-x-auto rounded-xl border border-slate-300 bg-slate-200 dark:border-zinc-800 dark:bg-[#050506]" tabIndex={0} role="region" aria-label="Scrollable full-size heatmap">
+          <div className="w-full min-w-[960px] p-1 sm:p-2" style={{height:"max(600px, min(72vh, 700px))"}}>
           <ResponsiveContainer width="100%" height="100%">
             <Treemap
               key={`${heatmapRange}-${treemapEpoch}`}
@@ -506,7 +503,9 @@ export function IndexHeatmap({
               />
             </Treemap>
           </ResponsiveContainer>
+          </div>
         </div>
+        </>
       )}
 
       <p className="mt-3 text-center text-[11px] text-slate-600 dark:text-zinc-600">

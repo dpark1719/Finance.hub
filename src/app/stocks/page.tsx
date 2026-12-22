@@ -32,7 +32,7 @@ const IndexHeatmap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="mt-10 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100/90 dark:bg-zinc-950/40 p-12 text-center text-sm text-slate-500 dark:text-zinc-500">
+      <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100/90 dark:bg-zinc-950/40 p-12 text-center text-sm text-slate-500 dark:text-zinc-500">
         Loading heatmap…
       </div>
     ),
@@ -141,10 +141,10 @@ export default function Home() {
 
   const watchTicker = report && resolvedQuery === q.trim() ? report.symbol : "";
   return (
-    <main className="mx-auto min-h-screen min-w-0 max-w-7xl px-4 py-10 sm:px-6">
-      <header className="mb-10 border-b border-slate-200 dark:border-zinc-800 pb-8">
+    <main className="mx-auto min-h-screen min-w-0 max-w-7xl px-4 py-6 sm:px-6">
+      <header className="mb-4 border-b border-slate-200 dark:border-zinc-800 pb-4">
         <div
-          className="mb-6 flex flex-wrap gap-2"
+          className="mb-4 flex flex-wrap gap-2"
           role="tablist"
           aria-label="Index market"
         >
@@ -166,7 +166,7 @@ export default function Home() {
           ))}
         </div>
 
-        <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 xl:gap-10">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-center">
           <div className="min-w-0">
             <p className="font-mono text-xs uppercase tracking-widest text-slate-500 dark:text-zinc-500">
               finance.hub · Stocks
@@ -213,8 +213,27 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="mt-8 min-w-0 space-y-4 lg:mt-0">
+          <div className="min-w-0">
             <FearGreedWidget />
+          </div>
+        </div>
+      </header>
+
+      <div className="mb-10 min-w-0 space-y-6" aria-label="Market overview">
+        <section className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-[var(--card)] p-3 dark:border-zinc-800 sm:p-4" aria-label="Market heatmap">
+          {!heatmapOpen && <button type="button" className="block w-full rounded-lg border border-slate-300 p-3 text-left text-sm font-medium hover:border-blue-500 dark:border-zinc-700" aria-expanded={false} onClick={() => setHeatmapOpen(true)}>Show {indexTab === "sp500" ? "S&P 500" : "KOSPI 200"} price heatmap</button>}
+          {heatmapOpen && (
+            <IndexHeatmap
+              key={indexTab}
+              apiPath={indexConfig.heatmap.apiPath}
+              title={indexConfig.heatmap.title}
+              description={indexConfig.heatmap.description}
+              onSelectSymbol={onHeatmapSymbol}
+              onCollapse={() => setHeatmapOpen(false)}
+            />
+          )}
+        </section>
+        <section className="min-w-0 space-y-3" aria-label="Analyst consensus">
             <button
               type="button"
               className="block w-full rounded-lg border border-slate-300 p-3 text-left text-sm font-medium hover:border-blue-500 dark:border-zinc-700"
@@ -242,9 +261,8 @@ export default function Home() {
                 selectedSymbol={report?.symbol ?? null}
               />
             )}
-          </div>
-        </div>
-      </header>
+        </section>
+      </div>
 
       <div
         className={
@@ -447,24 +465,7 @@ export default function Home() {
             </div>
           )}
 
-          <button
-            type="button"
-            className="block w-full rounded-lg border border-slate-300 p-3 text-left text-sm font-medium hover:border-blue-500 dark:border-zinc-700"
-            aria-expanded={heatmapOpen}
-            onClick={() => setHeatmapOpen((open) => !open)}
-          >
-            {heatmapOpen ? "Hide" : "Show"}{" "}
-            {indexTab === "sp500" ? "S&P 500" : "KOSPI 200"} price heatmap
-          </button>
-          {heatmapOpen && (
-            <IndexHeatmap
-              key={indexTab}
-              apiPath={indexConfig.heatmap.apiPath}
-              title={indexConfig.heatmap.title}
-              description={indexConfig.heatmap.description}
-              onSelectSymbol={onHeatmapSymbol}
-            />
-          )}
+
 
           <footer className="mt-16 border-t border-slate-200 dark:border-zinc-800 pt-8 text-xs text-slate-600 dark:text-zinc-600">
             <p>
