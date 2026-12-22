@@ -163,6 +163,8 @@ export default function LifestylePage() {
   const [scenarioMsg, setScenarioMsg] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const incomeRef = useRef<HTMLInputElement>(null);
+  const resultsHeroRef = useRef<HTMLDivElement>(null);
+  const rankedDestination = useRef<string | null>(null);
   const { user, ready, configured } = useSupabaseUser();
   const draftHydrating = useRef(false);
 
@@ -308,13 +310,12 @@ export default function LifestylePage() {
   const localSnapshot=neighborhoodSnapshot?.cityId===selectedCity?.id?neighborhoodSnapshot:null;
   const areaOption=localSnapshot?.options.find(x=>x.zip===neighborhoodZip);
   const localExamples=selectedCity?neighborhoodNameExamples(selectedCity.id,localSnapshot):{names:[],source:null};
-  const calculate = useCallback(async () => {
-    if (!selectedCity || !income) return;
+  const calculateCity = useCallback(async (city: CityData, annualIncome: number, size: number) => {
     setLoading(true);
     setErr(null);
     try {
       const res = await fetch(
-        `/api/lifestyle?city=${selectedCity.id}&income=${income}&household=${household}`,
+        `/api/lifestyle?city=${city.id}&income=${annualIncome}&household=${size}`,
       );
       const data = await res.json();
       if (!res.ok) {
@@ -329,7 +330,28 @@ export default function LifestylePage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedCity, income, household]);
+  }, []);
+  const calculate = useCallback(() => {
+    if (selectedCity && income) {
+      rankedDestination.current = null;
+      void calculateCity(selectedCity, income, household);
+    }
+  }, [selectedCity, income, household, calculateCity]);
+
+  const exploreRankedCity = useCallback((cityId: string) => {
+    const city = CITIES.find(c => c.id === cityId);
+    if (!city || !income || loading) return;
+    selectCity(city);
+    setExpandedRows(new Set());
+    rankedDestination.current = city.id;
+    void calculateCity(city, income, household);
+  }, [income, household, loading, selectCity, calculateCity]);
+
+  useEffect(() => {
+    if (result?.city.id !== rankedDestination.current || !resultsHeroRef.current) return;
+    rankedDestination.current = null;
+    resultsHeroRef.current.scrollIntoView({block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+  }, [result]);
 
   const toggleRow = useCallback((key: CategoryKey) => {
     setExpandedRows((prev) => {
@@ -658,7 +680,7 @@ export default function LifestylePage() {
             <p>By default, half the surplus goes to savings. Set your discretionary spending below to change the split.</p>
           </div>
           {/* Lifestyle tier hero */}
-          <div className="flex flex-col items-center gap-4 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50/95 dark:bg-zinc-900/40 p-8 sm:flex-row sm:justify-between">
+          <div ref={resultsHeroRef} className="scroll-mt-24 flex flex-col items-center gap-4 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50/95 dark:bg-zinc-900/40 p-8 sm:flex-row sm:justify-between">
             <div>
               <h2 className="text-2xl font-semibold text-slate-900 dark:text-white">
                 {result.city.name},{" "}
@@ -687,9 +709,11 @@ export default function LifestylePage() {
                 {!bRaw.stateCovered ? "Partial estimate" : tierLabels[displayB.lifestyleTier] ?? displayB.lifestyleTier}
               </span>
               <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 dark:text-white">
-                ${fmt(displayB.shortfall || displayB.savingsCapacity)}
+                ${fmt(displayB.totalEssentials)}
               </p>
-              <p className="text-xs text-slate-500 dark:text-zinc-500">{displayB.shortfall ? "monthly shortfall" : "monthly savings"}</p>
+              <p className="text-xs font-medium text-slate-600 dark:text-zinc-400">monthly living cost</p>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-500">Essentials only · before discretionary spending and savings</p>
+              {displayB.shortfall > 0 && <p role="alert" className="mt-2 text-sm font-medium text-red-600 dark:text-red-400">Monthly shortfall: ${fmt(displayB.shortfall)}</p>}
             </div>
           </div>
 
@@ -808,11 +832,16 @@ export default function LifestylePage() {
               <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
                 Largest balances after essentials · {selectedCity?.country==="US" ? "US cities with HUD FY2026 benchmarks" : "same-country estimates"}
               </h3>
+              <p className="mb-3 text-xs text-slate-500 dark:text-zinc-400">Select a city to explore its full budget using the same income and household size.</p>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 {result.comparisons.map((c) => (
-                  <div
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => exploreRankedCity(c.id)}
+                    aria-label={`Explore ${c.name} with the same income and household size`}
                     key={c.id}
-                    className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50 p-4"
+                    className="rounded-lg border border-slate-200 bg-white p-4 text-left transition hover:border-blue-400 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900/50 dark:hover:border-blue-500 dark:hover:bg-zinc-800"
                   >
                     <p className="text-sm font-medium text-slate-900 dark:text-white">{c.name}</p>
                     <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
@@ -831,7 +860,8 @@ export default function LifestylePage() {
                     >
                       {tierLabels[c.lifestyleTier] ?? c.lifestyleTier}
                     </span>
-                  </div>
+                    <span className="mt-3 block text-xs font-medium text-blue-700 dark:text-blue-300">Explore city →</span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -897,7 +927,7 @@ function BudgetRow({
           {Math.round(pct)}%
         </span>
         <span
-          className={`w-24 text-right font-mono text-sm tabular-nums ${bold ? "font-semibold text-slate-900 dark:text-white" : "text-slate-700 dark:text-zinc-300"}`}
+          className={`min-w-[7.5rem] shrink-0 text-right font-mono tabular-nums ${bold ? "text-[28px] font-semibold leading-tight text-slate-900 dark:text-white" : "text-sm text-slate-700 dark:text-zinc-300"}`}
         >
           ${fmt(amount)}
         </span>
