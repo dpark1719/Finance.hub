@@ -3,8 +3,7 @@ import { fetchCompanyNews } from "@/lib/finnhub";
 import { fetchYahooTickerNews } from "@/lib/yahoo";
 import { freshCache } from "@/lib/fresh-cache";
 import { assessCatalyst, type NewsInput } from "@/lib/mover-news";
-import { fetchIssuerMoverNews } from "@/lib/issuer-news";
-import { fetchSecMoverNews } from "@/lib/sec-mover-news";
+import { getMoverPrimaryCache } from "@/lib/mover-primary-cache";
 import { SP500_LOOKUP, SP500_TICKERS } from "@/lib/sp500-lookup.generated";
 import { KOSPI_200_NAMES, KOSPI_200_TICKERS } from "@/lib/kospi-lookup.generated";
 export const runtime="nodejs";
@@ -28,11 +27,9 @@ export async function GET(req:NextRequest){
  try{
   const {articles,available}=await cached(symbol);
   const context={symbol,aliases:aliases.get(symbol)??(KOSPI_200_NAMES[symbol]?[KOSPI_200_NAMES[symbol]]:[]),officialDomains:VERIFIED_IR_DOMAINS[symbol]??[]};
-  // Only request official filings when a specific report is found, avoiding
-  // unnecessary SEC load for stale/ambiguous news and unsupported Korean tickers.
-  const initial=assessCatalyst(articles,marketTime,direction,context);
-  const primary=initial.theme&&!symbol.endsWith(".KS")?(await Promise.all([fetchSecMoverNews(symbol,marketTime).catch(()=>[]),fetchIssuerMoverNews(symbol,marketTime).catch(()=>[])])).flat():[];
-  const assessment=primary.length?assessCatalyst([...articles,...primary],marketTime,direction,context):initial;
-  return NextResponse.json({...assessment,available},{headers:{"Cache-Control":"private, no-store"}});}
+  // SEC/issuer traffic is centralized in a scheduled Supabase worker. No visitor triggers primary-source HTTP calls.
+  const primary=await getMoverPrimaryCache(symbol,marketTime);
+  const assessment=assessCatalyst([...articles,...primary.documents],marketTime,direction,context);
+  return NextResponse.json({...assessment,available,primaryCheckedAt:primary.checkedAt,primarySourceStatus:{sec:primary.secStatus,issuer:primary.issuerStatus}},{headers:{"Cache-Control":"private, no-store"}});}
  catch{return NextResponse.json({error:"News unavailable"},{status:503});}
 }
