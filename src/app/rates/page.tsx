@@ -1,5 +1,9 @@
 "use client";
 
+import { InfoDetails } from "@/components/InfoDetails";
+
+import { SentenceText } from "@/components/SentenceText";
+
 import { RateHistoryChart, type DecisionEvent, type HistoryPoint } from "@/components/RateHistoryChart";
 import { useEffect, useMemo, useState } from "react";
 
@@ -39,7 +43,7 @@ function ChangeBadge({ current, previous }: { current: number; previous: number 
   }
   const up = delta > 0;
   return (
-    <span className={`inline-flex items-center gap-1 text-sm font-semibold ${up ? "text-red-400" : "text-emerald-400"}`}>
+    <span className={`inline-flex items-center gap-1 text-sm font-semibold ${up ? "text-red-700 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>
       <span aria-hidden>{up ? "↑" : "↓"}</span>
       <span>
         {up ? "Higher" : "Lower"} vs prior ({previous.toFixed(2)}%)
@@ -147,7 +151,7 @@ function CountryPanel({ country }: { country: CountryRates }) {
 
           {bondYieldsNote && (
             <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
-              {bondYieldsNote}
+              <SentenceText text={bondYieldsNote} />
             </p>
           )}
         </div>
@@ -204,14 +208,12 @@ export default function RatesPage() {
           Interest Rates
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-          Central bank policy rates and government bond yields —{" "}
-          {data?.live ? "FRED observations" : "see each series for source and fallback status"}, updated daily. Use for context on
-          policy stance and yield curve anchors, not trading signals.
+          Central bank rates and bond yields · {data?.live ? "FRED observations" : "source status by series"}
         </p>
       </header>
 
       {err && (
-        <p className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">{err}</p>
+        <p className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">{err}</p>
       )}
 
       {countries.length === 0 && !err && (
@@ -235,17 +237,17 @@ export default function RatesPage() {
       {spreads && (
         <section className="mt-10 rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)] p-6">
           <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Rate differential</h2>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
+          <InfoDetails label="Why rate differences matter" className="mt-1"><p>
             The gap between U.S. policy rates and those in Japan and Korea matters for{" "}
             <span className="text-slate-700 dark:text-zinc-300">carry trades</span>: investors borrow in low-rate
-            currencies (often JPY) and invest in higher-yielding assets elsewhere. Wider spreads can attract such
+            currencies (often JPY) and invest in higher-yielding assets elsewhere.<br /> Wider spreads can attract such
             flows; narrowing spreads or FX volatility can unwind positions quickly.
-          </p>
+          </p></InfoDetails>
           <ul className="mt-6 space-y-4">
             <li className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 dark:border-zinc-800/80 pb-4">
               <span className="text-slate-600 dark:text-zinc-400">U.S. vs Japan (Fed − BOJ)</span>
               <span
-                className={`text-2xl font-semibold tabular-nums ${spreads.usJp >= 0 ? "text-emerald-300" : "text-red-400"}`}
+                className={`text-2xl font-semibold tabular-nums ${spreads.usJp >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-400"}`}
               >
                 {spreads.usJp >= 0 ? "+" : ""}
                 {spreads.usJp.toFixed(2)} pp
@@ -254,7 +256,7 @@ export default function RatesPage() {
             <li className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-slate-600 dark:text-zinc-400">U.S. vs Korea (Fed − BOK)</span>
               <span
-                className={`text-2xl font-semibold tabular-nums ${spreads.usKr >= 0 ? "text-emerald-300" : "text-red-400"}`}
+                className={`text-2xl font-semibold tabular-nums ${spreads.usKr >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-400"}`}
               >
                 {spreads.usKr >= 0 ? "+" : ""}
                 {spreads.usKr.toFixed(2)} pp

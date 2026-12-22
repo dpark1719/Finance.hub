@@ -1,5 +1,7 @@
 "use client";
 
+import { SentenceText } from "@/components/SentenceText";
+
 import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
 import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -188,21 +190,14 @@ export default function SavingsPage() {
           className="mt-2 text-3xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-4xl"
           style={{ fontFamily: "var(--font-dm-sans), system-ui" }}
         >
-          Savings account examples
+          Savings accounts
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-          Compare high-yield savings accounts (HYSA) by APY, fees, and FDIC
-          insurance — curated static sample for UI demo; confirm rates and terms
-          with each institution before opening an account.
+          Compare APY, fees and deposit insurance · Dated examples
         </p>
         {asOf && (
           <p className="mt-2 text-xs text-slate-500 dark:text-zinc-500">
-            Snapshot dated {asOf}. Check each provider for current APY and eligibility.
-          </p>
-        )}
-        {user && configured && (
-          <p className="mt-2 text-xs text-slate-500 dark:text-zinc-500">
-            Star accounts while signed in to save them to your profile (syncs automatically).
+            As of {asOf} · Verify current rates with the provider.
           </p>
         )}
       </header>
@@ -212,7 +207,7 @@ export default function SavingsPage() {
           className="mb-6 rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-sm text-slate-800 dark:text-zinc-200"
           role="status"
         >
-          <span className="font-medium text-blue-200">Context: </span>
+          <span className="font-medium text-blue-700 dark:text-blue-300">Context: </span>
           Current Fed rate:{" "}
           <span className="tabular-nums font-semibold text-slate-900 dark:text-white">
             {fedRate.value.toFixed(2)}%
@@ -222,7 +217,7 @@ export default function SavingsPage() {
       )}
 
       {err && (
-        <p className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+        <p className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
           {err}
         </p>
       )}
@@ -294,17 +289,17 @@ export default function SavingsPage() {
               aria-label={row.fdic ? "FDIC insured" : "Not FDIC insured"}
             >
               {row.fdic ? (
-                <span className="text-lg text-emerald-400" title="FDIC">
+                <span className="text-lg text-emerald-700 dark:text-emerald-400" title="FDIC">
                   ✓
                 </span>
               ) : (
-                <span className="text-lg text-red-400" title="Not FDIC">
+                <span className="text-lg text-red-700 dark:text-red-400" title="Not FDIC">
                   ✗
                 </span>
               )}
             </div>
             <p className="mt-3 border-t border-slate-200 dark:border-zinc-800 pt-3 text-sm leading-snug text-slate-600 dark:text-zinc-400 sm:mt-0 sm:border-0 sm:pt-0">
-              {row.notes}
+              <SentenceText text={row.notes} />
             </p>
           </li>
         ))}

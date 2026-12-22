@@ -20,7 +20,7 @@
   --background: #0c0f14;
   --foreground: #e8eaed;
   --card: #151a22;
-  --muted: #8b939e;
+  --muted: #a1a9b4;
   --accent: #3b82f6;
   --grade-a: #22c55e;
   --grade-b: #84cc16;
@@ -49,4 +49,15 @@ body {
     font-size: 1rem !important;
     line-height: 1.5;
   }
+}
+
+
+/* Readable supporting copy without changing chart or table metrics. */
+main p.text-xs { font-size: 0.8125rem; line-height: 1.55; }
+main p.text-sm { line-height: 1.55; }
+.info-details > summary::-webkit-details-marker { display: none; }
+.info-details > summary::marker { content: ""; }
+:where(a, button, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }

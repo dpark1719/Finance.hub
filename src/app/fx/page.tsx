@@ -527,8 +527,7 @@ export default function FxPage() {
           Currency Exchange
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-          Daily reference rates from the European Central Bank via Frankfurter. Compare pairs and
-          hover over charts to see exact rates on any date.
+          Convert currencies and compare historical rates. · ECB reference rates
         </p>
       </header>
 
@@ -588,7 +587,7 @@ export default function FxPage() {
             type="button"
             onClick={() => void handleConvert()}
             disabled={convertLoading}
-            className="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-slate-900 dark:text-white shadow-sm transition hover:bg-blue-500 disabled:opacity-60"
+            className="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-500 disabled:opacity-60"
           >
             {convertLoading ? "Converting…" : "Convert"}
           </button>

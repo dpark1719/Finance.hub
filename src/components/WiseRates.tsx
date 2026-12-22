@@ -1,4 +1,6 @@
 "use client";
+
+import { InfoDetails } from "@/components/InfoDetails";
 import {useEffect,useState} from "react";
 import {validWiseAmount,WISE_DOCS,WISE_PRICING,type WiseCurrency,type WiseQuote,type WiseMethod} from "@/lib/wise-quotes";
 const fmt=(n:number)=>n.toLocaleString("en-US",{maximumFractionDigits:6});
@@ -49,8 +51,8 @@ export function WiseRates({from,to,amount}:{from:string;to:string;amount:number}
  const pairs:Pair[]=[["USD","JPY"],["USD","KRW"],["JPY","KRW"]];
  return <section className="mt-6 rounded-2xl border border-slate-200 p-4 dark:border-zinc-800 sm:p-6">
  <h2 className="text-xl font-semibold">Wise exchange rates &amp; transfer fees</h2>
- <p className="mt-1 text-sm text-slate-500">Live, unauthenticated Wise estimates for representative transfer amounts. Change an amount or reverse any pair. Actual fees, rates and eligibility depend on funding, location and account. Estimates are not locked or executable.</p>
+ <div className="flex flex-wrap items-center gap-2"><p className="text-xs text-slate-500">Live estimates · Not locked quotes</p><InfoDetails label="Quote methodology"><p>Change an amount or reverse any pair.<br /> Actual fees, rates and eligibility depend on funding, location and account.</p><p><a href={WISE_DOCS} target="_blank" rel="noreferrer" className="underline">Wise documentation</a> · Fees use the total fee and net recipient amount.</p></InfoDetails></div>
  <div className="mt-4 grid gap-3 lg:grid-cols-3">{pairs.map(pair=><WisePair key={pair.join("-")} pair={pair} converter={{from,to,amount}}/>)}</div>
- <p className="mt-3 text-xs text-slate-500"><a href={WISE_DOCS} target="_blank" rel="noreferrer" className="underline">Wise quote documentation</a> · Fees use the provider’s total fee and net recipient amount. No sign-in, transfers, or personal account access.</p>
+
  </section>;
 }

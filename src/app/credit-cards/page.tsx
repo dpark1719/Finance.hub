@@ -385,7 +385,7 @@ export default function CreditCardsPage() {
           Loading credit card offers…
         </p>
       )}
-      {error && !loading && <p className="text-sm text-red-400">{error}</p>}
+      {error && !loading && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
 
       {!loading && !error && (
         <p role="status" className="mb-4 text-sm">
@@ -438,7 +438,7 @@ export default function CreditCardsPage() {
                     {c.issuer}
                   </span>
                   {noFee && (
-                    <span className="rounded-md bg-emerald-900/50 px-2 py-0.5 text-xs font-medium text-emerald-300 ring-1 ring-emerald-700/50">
+                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 ring-1 ring-emerald-700/50">
                       No Fee
                     </span>
                   )}
@@ -452,7 +452,7 @@ export default function CreditCardsPage() {
                 )}
                 {!outdated && !c.linkOnly && (
                   <>
-                    <p className="mt-3 text-3xl font-bold tabular-nums text-emerald-400">
+                    <p className="mt-3 text-3xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                       {c.bonusValue > 0
                         ? "$" +
                           c.bonusValue.toLocaleString("en-US", {
@@ -545,7 +545,7 @@ export default function CreditCardsPage() {
       )}
       <details className="mt-8 rounded-xl border border-slate-200 p-3 text-xs text-slate-500 dark:border-zinc-800 dark:text-zinc-400">
         <summary className="cursor-pointer font-medium">Offer sources & valuation method</summary>
-        <p className="mt-2">Source: <a href="https://github.com/andenacitelli/credit-card-bonuses-api" target="_blank" rel="noreferrer" className="underline">Community feed</a>. {cards.length>0&&<span>{cards.filter(c=>!c.expires).length} of {cards.length} offers have no published expiration. </span>}Verify issuer terms; the default sort subtracts the first-year fee. Values depend on redemption; unpriced points default to 1¢ each.</p>
+        <p className="mt-2">Source: <a href="https://github.com/andenacitelli/credit-card-bonuses-api" target="_blank" rel="noreferrer" className="underline">Community feed</a>. {cards.length>0&&<span>{cards.filter(c=>!c.expires).length} of {cards.length} offers have no published expiration. </span>}Verify issuer terms; the default sort subtracts the first-year fee.<br /> Values depend on redemption; unpriced points default to 1¢ each.</p>
         <p className="mt-2"><a href={RAKUTEN_CARD_SOURCE} target="_blank" rel="noreferrer" className="underline">Rakuten application rewards</a> · {portal.live?"Checked ":"Snapshot "}{new Date(portal.checkedAt).toLocaleDateString()}{portal.failed?" (live listing unavailable)":""}. Portal and referral rewards may not stack.</p>
       </details>
       <CardTransferGuide cards={cards} />

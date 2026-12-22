@@ -108,7 +108,7 @@ function LoginForm() {
     return (
       <main className="mx-auto max-w-md px-4 py-16">
         <p className="text-sm text-slate-600 dark:text-zinc-400">
-          Accounts are unavailable on this installation. You can explore the tools as a guest. Changes will not sync.
+          Accounts are unavailable on this installation.<br /> You can explore the tools as a guest.<br /> Changes will not sync.
         </p>
         <Link href="/" className="mt-6 inline-block text-sm font-medium text-blue-600 dark:text-blue-400">
           ← Home

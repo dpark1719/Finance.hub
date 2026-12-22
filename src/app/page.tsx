@@ -12,7 +12,7 @@ type Section = {
 
 function IconWrap({ children }: { children: ReactNode }) {
   return (
-    <div className="mb-4 flex h-10 items-center text-[var(--accent)]">
+    <div className="mb-4 grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-[var(--accent)] dark:bg-blue-950/40">
       {children}
     </div>
   );
@@ -220,42 +220,37 @@ const sections: Section[] = [
   },
 ];
 
+const groups = [
+  { label: "Markets", items: ["/stocks", "/flows", "/rates", "/polymarket"] },
+  { label: "Personal finance", items: ["/lifestyle", "/fx", "/credit-cards", "/savings"] },
+  { label: "Planning tools", items: ["/calculators"] },
+];
+
 export default function Home() {
   return (
-    <main className="mx-auto min-h-screen min-w-0 max-w-6xl px-4 py-12 sm:px-6">
-      <header className="mb-12 text-center sm:mb-14 sm:text-left">
-        <h1
-          className="text-4xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-5xl"
-          style={{ fontFamily: "var(--font-dm-sans), system-ui" }}
-        >
-          finance.hub
-        </h1>
-        <p className="mt-3 text-lg text-[var(--muted)]">
-          Your personal finance command center
-        </p>
+    <main className="mx-auto min-h-screen min-w-0 max-w-6xl px-4 py-10 sm:px-6">
+      <header className="mb-10">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-blue-700 dark:text-blue-300">Finance.hub</p>
+        <h1 className="text-4xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-5xl">Your finance dashboard</h1>
+        <p className="mt-3 text-base text-[var(--muted)]">Research markets, compare costs and plan smarter.</p>
       </header>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {sections.map((s) => (
-          <Link
-            key={s.href}
-            href={s.href}
-            className="group block rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)] p-6 shadow-sm transition hover:border-slate-300 dark:border-zinc-600 sm:hover:scale-[1.02]"
-          >
-            <IconWrap>{s.icon}</IconWrap>
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{s.title}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-              {s.description}
-            </p>
-          </Link>
-        ))}
+      <div className="space-y-9">
+        {groups.map(group => <section key={group.label}>
+          <h2 className="mb-3 text-lg font-semibold tracking-tight">{group.label}</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {group.items.map(href => {
+              const item = sections.find(s => s.href === href)!;
+              return <Link key={href} href={href} className="group relative rounded-2xl border border-slate-200 bg-[var(--card)] p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md dark:border-zinc-800 dark:hover:border-blue-800">
+                <IconWrap>{item.icon}</IconWrap>
+                <span className="absolute right-4 top-4 text-lg text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600" aria-hidden="true">↗</span>
+                <h3 className="text-base font-semibold">{item.title}</h3>
+                <p className="mt-1 text-sm text-[var(--muted)]">{item.description}</p>
+              </Link>;
+            })}
+          </div>
+        </section>)}
       </div>
-
-      <footer className="mt-16 border-t border-slate-200 dark:border-zinc-800 pt-8 text-center text-xs text-slate-500 dark:text-zinc-500 sm:text-left">
-        <p>
-          finance.hub — tools for planning and learning. Not financial advice.
-        </p>
-      </footer>
+      <footer className="mt-12 border-t border-slate-200 pt-5 text-xs text-slate-500 dark:border-zinc-800 dark:text-zinc-400">Planning and research tools · Not financial advice</footer>
     </main>
   );
 }

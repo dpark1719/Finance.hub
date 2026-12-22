@@ -1090,8 +1090,8 @@ export function yahooTickerToFinnhub(yahooSym: string): string {
 // Yahoo Finance search news; only retain items whose related symbol matches.
 export async function fetchYahooTickerNews(symbol: string) {
   const y=toYahooSymbol(symbol);
-  type NewsResponse={news?:{title?:string;publisher?:string;link?:string;providerPublishTime?:number;relatedTickers?:string[]}[]};
+  type NewsResponse={news?:{title?:string;summary?:string;publisher?:string;link?:string;providerPublishTime?:number;relatedTickers?:string[]}[]};
   const {status,data}=await yahooCurlJson<NewsResponse>("https://query2.finance.yahoo.com/v1/finance/search?"+new URLSearchParams({q:y,quotesCount:"0",newsCount:"15"}));
   if(status!==200||!Array.isArray(data?.news)) throw Error("News unavailable");
-  return data.news.filter(n=>n.relatedTickers?.some(t=>t.toUpperCase()===y)).map(n=>({headline:n.title,source:n.publisher,url:n.link,datetime:n.providerPublishTime}));
+  return data.news.filter(n=>n.relatedTickers?.some(t=>t.toUpperCase()===y)).map(n=>({headline:n.title,summary:n.summary,source:n.publisher,url:n.link,datetime:n.providerPublishTime,relatedTickers:n.relatedTickers}));
 }

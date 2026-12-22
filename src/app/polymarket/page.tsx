@@ -1,5 +1,7 @@
 "use client";
 
+import { InfoDetails } from "@/components/InfoDetails";
+
 import { barColorForOutcome, OUTCOME_NO_RED, OUTCOME_YES_GREEN } from "@/lib/entity-colors";
 import type { PolymarketTopMarket } from "@/lib/polymarket-top";
 import type { CSSProperties } from "react";
@@ -253,21 +255,14 @@ export default function PolymarketPage() {
           Top markets by 24h volume
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-          The ten most active Polymarket markets by{" "}
-          <strong className="font-medium text-slate-800 dark:text-zinc-300">24h volume</strong> (USDC). Prices are implied
-          probabilities from the order book. Data from Polymarket&apos;s Gamma API may lag. Prediction markets carry risk and
-          may be restricted where you live — not investment or gambling advice.
+          Top 10 by Polymarket volume · Implied probabilities, not forecasts.
         </p>
-        <div className="mt-3 max-w-2xl text-xs leading-relaxed text-slate-600 dark:text-zinc-500">
+        <InfoDetails label="How to read the probabilities" className="max-w-2xl"><p>
           <span className="font-medium text-slate-700 dark:text-zinc-400">Bar width = implied probability</span>.{" "}
           <span className="text-emerald-600 dark:text-emerald-400">Yes</span> is green (left) and{" "}
           <span className="text-red-600 dark:text-red-400">No</span> is red (right), with labels under the bar. Two-sided
           sports matchups use representative team colors when we recognize the name; otherwise colors are assigned for
-          contrast.
-        </div>
-        <p className="mt-2 max-w-2xl text-xs text-slate-500 dark:text-zinc-600">
-          Data auto-refreshes about every {POLL_MS / 1000}s while this tab is visible (Polymarket Gamma — no API key).
-        </p>
+          contrast.</p><p>Data refreshes about every {POLL_MS / 1000}s while visible and may lag.<br /> Prediction markets carry risk and may be restricted where you live.</p></InfoDetails>
         {fetchedAt && (
           <p className="mt-2 max-w-2xl font-mono text-xs text-slate-500 dark:text-zinc-600">
             Last updated {new Date(fetchedAt).toLocaleString()}

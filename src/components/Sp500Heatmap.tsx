@@ -1,5 +1,8 @@
 "use client";
 
+import { InfoDetails } from "@/components/InfoDetails";
+import { SentenceText } from "@/components/SentenceText";
+
 import { DailyMovers } from "@/components/DailyMovers";
 import type { HeatmapRangeKey } from "@/lib/yahoo-chart-presets";
 import { HEATMAP_RANGE_OPTIONS } from "@/lib/yahoo-chart-presets";
@@ -444,7 +447,7 @@ export function IndexHeatmap({
           {onCollapse && <button type="button" aria-expanded={true} aria-label={`Hide ${title}`} onClick={onCollapse} className="rounded-lg border px-2.5 py-1.5 font-medium hover:border-blue-500 dark:border-zinc-700">Hide</button>}
         </div>
       </div>
-      <details className="mb-3 text-xs text-slate-500 dark:text-zinc-400"><summary className="cursor-pointer">How to read the heatmap</summary><p className="mt-1">{description}</p></details>
+      <InfoDetails label="How to read the heatmap" className="mb-3"><p><SentenceText text={description}/></p></InfoDetails>
 
       <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Heatmap time period">
         {HEATMAP_RANGE_OPTIONS.map(({ key, label }) => (

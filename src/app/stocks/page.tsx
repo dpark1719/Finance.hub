@@ -1,5 +1,9 @@
 "use client";
 
+import { InfoDetails } from "@/components/InfoDetails";
+
+import { SentenceText } from "@/components/SentenceText";
+
 import type { LetterGrade, StockReport } from "@/types/report";
 import { WatchlistsPanel } from "@/components/WatchlistsPanel";
 import { FearGreedWidget } from "@/components/FearGreedWidget";
@@ -175,11 +179,10 @@ export default function Home() {
               className="mt-2 text-3xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-4xl"
               style={{ fontFamily: "var(--font-dm-sans), system-ui" }}
             >
-              A full report card, one page
+              Stock research
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-              Enter a ticker or company such as AAPL or 삼성전자. See
-              fundamentals, risk and how much evidence supports each grade.
+              Search a company for fundamentals, risk and analyst targets.
             </p>
 
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -195,7 +198,7 @@ export default function Home() {
                 type="button"
                 onClick={() => void run()}
                 disabled={loading || !q.trim()}
-                className="touch-manipulation shrink-0 rounded-lg bg-blue-600 px-5 py-3 text-base font-medium text-slate-900 dark:text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+                className="touch-manipulation shrink-0 rounded-lg bg-blue-600 px-5 py-3 text-base font-medium text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
               >
                 {loading ? "Loading…" : "Run report"}
               </button>
@@ -245,11 +248,7 @@ export default function Home() {
               rankings
             </button>
             {leadersOpen && (
-              <p className="text-xs">
-                The first scan can take about a minute. Analyst targets can be
-                stale or affected by stock splits. Verify large gaps at the
-                source.
-              </p>
+              <InfoDetails label="About analyst targets"><p>The first scan can take about a minute.<br /> Analyst targets can be stale or affected by stock splits.<br /> Verify large gaps at the source.</p></InfoDetails>
             )}
             {leadersOpen && (
               <IndexTopUpsidePanel
@@ -301,7 +300,7 @@ export default function Home() {
                     </p>
                     {report.resolutionNote && (
                       <p className="mt-2 break-words text-sm text-blue-300/90">
-                        {report.resolutionNote}
+                        <SentenceText text={report.resolutionNote} />
                       </p>
                     )}
                   </div>
@@ -341,8 +340,8 @@ export default function Home() {
               </p>
               {!report.composite && (
                 <p className="rounded-lg border p-4 text-sm">
-                  Insufficient evidence for a composite. We require at least six
-                  eligible metrics across three pillars. See individual metrics
+                  Insufficient evidence for a composite.<br /> We require at least six
+                  eligible metrics across three pillars.<br /> See individual metrics
                   below.
                 </p>
               )}
@@ -358,9 +357,9 @@ export default function Home() {
                           (count, p) => count + p.metricCount,
                           0,
                         )}{" "}
-                        of 13 possible inputs scored. Available pillars have
-                        equal weight. Analyst targets, technical signals and
-                        sentiment are excluded. A ≥85 · B ≥70 · C ≥55 · D ≥40 ·
+                        of 13 possible inputs scored.<br /> Available pillars have
+                        equal weight.<br /> Analyst targets, technical signals and
+                        sentiment are excluded.<br /> A ≥85 · B ≥70 · C ≥55 · D ≥40 ·
                         F below 40.
                       </p>
                     </div>
@@ -456,9 +455,7 @@ export default function Home() {
                     >
                       {m.value}
                     </p>
-                    <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-                      {m.detail}
-                    </p>
+                    <InfoDetails label="Metric explanation" className="mt-2"><p><SentenceText text={m.detail} /></p></InfoDetails>
                   </article>
                 ))}
               </div>
@@ -470,7 +467,7 @@ export default function Home() {
           <footer className="mt-16 border-t border-slate-200 dark:border-zinc-800 pt-8 text-xs text-slate-600 dark:text-zinc-600">
             <p>
               Grades are heuristic summaries for education — not a
-              recommendation. Verify figures in filings. Finnhub and Yahoo
+              recommendation.<br /> Verify figures in filings.<br /> Finnhub and Yahoo
               Finance (chart + some 403 fallbacks) power prices and
               fundamentals.
             </p>
