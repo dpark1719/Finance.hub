@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  computeTiers,
+  computeTiers, CARS, usedCarPriceBasis,
   estimateOwnership,
   estimateSalesTaxRate,
   estimateUpfrontCosts,
@@ -51,6 +51,21 @@ describe("usedCarPrice", () => {
     const truckPrice = usedCarPrice(truck, 5);
     const luxuryPrice = usedCarPrice(luxury, 5);
     expect(truckPrice).toBeGreaterThan(luxuryPrice);
+  });
+
+  it("keeps 2018–2020 ES 300h planning values near real market benchmarks",()=>{
+    const lexus=CARS.find(c=>c.id==="lexus-es-300h")!;
+    expect([8,7,6].map(age=>usedCarPrice(lexus,age))).toEqual([22500,25500,28000]);
+    expect(usedCarPriceBasis(lexus)).toBe("market-calibrated");
+    const cost=estimateOwnership(22500,5000,7,60,lexus,true,8);
+    expect(cost.total).toBeGreaterThan(450);
+  });
+  it("calibrates mainstream estimates to 2026 resale ratios and avoids the old luxury plateau",()=>{
+    expect(usedCarPrice(makeCar({fuel:"hybrid",msrp:30000}),5)).toBe(19380);
+    expect(usedCarPrice(makeCar({msrp:40000,types:["luxury"]}),8)).toBeGreaterThan(14000);
+    const luxury=makeCar({msrp:40000,types:["luxury"]});
+    expect(usedCarPrice(luxury,11)).toBeLessThan(usedCarPrice(luxury,10));
+    expect(usedCarPrice(luxury,8)).toBeGreaterThan(usedCarPrice(luxury,9));
   });
 
   it("is a pure function of (car, age) — mileage is not a parameter (regression: dead mileage-adjustment bug)", () => {

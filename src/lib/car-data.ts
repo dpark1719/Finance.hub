@@ -158,51 +158,68 @@ export const CARS: CarModel[] = RAW_CARS.map((c) => ({
 
 /* ── Depreciation ────────────────────────────────────────────── */
 
-const DEPRECIATION_CURVE: Record<number, number> = {
-  0: 1.0,
-  1: 0.80,
-  2: 0.68,
-  3: 0.58,
-  4: 0.50,
-  5: 0.43,
-  6: 0.37,
-  7: 0.32,
-  8: 0.28,
-  9: 0.25,
-  10: 0.22,
-};
-
 /**
- * Directional multipliers on the base curve's value-loss, by primary segment.
- * Source: iSeeCars annual depreciation studies (aggregate 5-year value retention by
- * segment) — the only free, published source found; no free per-model residual-value
- * API exists (Black Book / ALG / KBB are paid). Trucks/SUVs hold value better than the
- * base curve assumes; luxury and sports depreciate faster; EVs faster still (tech +
- * incentive erosion, per iSeeCars/Recurrent EV depreciation coverage).
+ * Dec. 2026 calibrated planning estimates. iSeeCars' observed five-year
+ * depreciation study and resale-age benchmarks replace the old percentage-loss
+ * multiplier (which collapsed eight-year-old luxury cars to 12% of MSRP).
+ * https://www.iseecars.com/cars-that-hold-their-value-study
+ * https://www.iseecars.com/car/lexus-es-300h/resale-value
+ *
+ * Age interpolation and post-ten-year extrapolation are our estimates, not
+ * appraisals, transaction prices or an inventory feed.
  */
-const SEGMENT_DEPRECIATION_MULTIPLIERS: Record<CarType, number> = {
-  truck: 0.87,
-  suv: 0.90,
-  sedan: 1.0,
-  hatchback: 1.0,
-  luxury: 1.25,
-  sports: 1.20,
-  minivan: 0.95,
-  ev: 1.10,
+const BASE_RETENTION: ReadonlyArray<readonly [number, number]> = [
+  [0, 1], [1, .90], [3, .746], [5, .582], [7, .475], [10, .352], [15, .235], [20, .16],
+];
+export const CAR_PRICE_STUDY_URL = "https://www.iseecars.com/cars-that-hold-their-value-study";
+export const LEXUS_ES_HYBRID_PRICE_SOURCE = "https://www.iseecars.com/car/lexus-es-300h";
+export const CAR_PRICE_CALIBRATED_AT = "2026-12-22";
+// Verified model-specific five-year observations (2026 study); otherwise use a segment prior.
+const MODEL_FIVE_YEAR_RETENTION: Record<string, number> = {
+  civic: .771, corolla: .724, "corolla-hatch": .745, rav4: .748, tacoma: .801, tundra: .788,
+  prius: .679, sienna: .715, crv: .659, highlander: .657, brz: .763, mustang: .732,
+  supra: .76, model3: .454, modely: .422,
 };
-
-function segmentDepreciationMultiplier(car: CarModel): number {
-  const primary = car.types[0] ?? "sedan";
-  return SEGMENT_DEPRECIATION_MULTIPLIERS[primary] ?? 1.0;
+// Rounded, model-age planning prices calibrated against the Dec. 22 dealer
+// sample (22 nationwide matches; median ~$23.8k), KBB dealer purchase
+// benchmarks and iSeeCars model-year averages. No proprietary live appraisal.
+const ES_HYBRID_PRICES: ReadonlyArray<readonly [number,number]> = [
+  [0,46660],[3,39000],[5,32000],[6,28000],[7,25500],[8,22500],[10,20000],[15,13500],[20,9000],
+];
+function interpolate(curve:ReadonlyArray<readonly [number,number]>,age:number):number {
+  for(let i=1;i<curve.length;i++){
+    const [lo,x]=curve[i-1],[hi,y]=curve[i];
+    if(age<=hi)return x+(y-x)*(age-lo)/(hi-lo);
+  }
+  const [last,value]=curve[curve.length-1];
+  // Continued decline; avoid holding all older cars at the ten-year value.
+  return value*Math.pow(.94, age-last);
+}
+function fiveYearRetention(car:CarModel):number {
+  const modeled=MODEL_FIVE_YEAR_RETENTION[car.id];
+  if(modeled!==undefined)return modeled;
+  // The fuel category matters more than a generic luxury-body designation.
+  if(car.fuel==="electric")return .428;
+  if(car.fuel==="hybrid")return car.types.includes("luxury")?.563:.646;
+  if(car.types.includes("truck"))return .658;
+  if(car.types.includes("luxury"))return car.types.includes("suv")?.50:.55;
+  if(car.types.includes("suv"))return .551;
+  if(car.types.includes("sedan")||car.types.includes("hatchback"))return .606;
+  return .582;
+}
+export function usedCarPrice(car: CarModel, ageYears: number): number {
+  const age=Math.max(0,Math.round(Number.isFinite(ageYears)?ageYears:0));
+  if(age===0)return car.msrp;
+  if(car.id==="lexus-es-300h")return Math.round(Math.max(2000,interpolate(ES_HYBRID_PRICES,age)));
+  // Calibrate the shape multiplicatively on value retention, not linearly on
+  // cumulative value loss; no artificial 12%-of-MSRP plateau.
+  const exponent=Math.log(fiveYearRetention(car))/Math.log(.582);
+  const retained=Math.pow(interpolate(BASE_RETENTION,age),exponent);
+  return Math.round(Math.max(2000,car.msrp*retained));
 }
 
-export function usedCarPrice(car: CarModel, ageYears: number): number {
-  const clampedAge = Math.max(0, Math.min(10, Math.round(ageYears)));
-  const baseFactor = DEPRECIATION_CURVE[clampedAge] ?? 0.20;
-  const baseLoss = 1 - baseFactor;
-  const adjustedFactor = Math.max(0.12, 1 - baseLoss * segmentDepreciationMultiplier(car));
-  const price = car.msrp * adjustedFactor;
-  return Math.round(Math.max(2000, price));
+export function usedCarPriceBasis(car:CarModel):"market-calibrated"|"model-calibrated"|"segment-estimate" {
+  return car.id==="lexus-es-300h"?"market-calibrated":MODEL_FIVE_YEAR_RETENTION[car.id]!==undefined?"model-calibrated":"segment-estimate";
 }
 
 /* ── Ownership cost estimators ───────────────────────────────── */

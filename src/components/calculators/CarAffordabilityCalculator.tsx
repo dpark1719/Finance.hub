@@ -14,6 +14,7 @@ import {
   getRate,
   uniqueMakes,
   usedCarPrice,
+  usedCarPriceBasis, CAR_PRICE_STUDY_URL, LEXUS_ES_HYBRID_PRICE_SOURCE, CAR_PRICE_CALIBRATED_AT,
   type CarModel,
   type CarType,
   type CreditTier,
@@ -516,7 +517,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
 
             {/* Results */}
             <div className="mt-5">
-              <p className="text-sm">{finderResults.length} modeled groups · Estimates only</p><InfoDetails label="Finding actual listings"><p>Enter your ZIP for marketplace searches.<br /> Use the separate inventory search above for dealer listings.</p></InfoDetails>
+              <p className="text-sm">{finderResults.length} estimated vehicle groups</p><InfoDetails label="Price estimates & actual listings"><p>Estimates use model and segment resale data, calibrated {CAR_PRICE_CALIBRATED_AT}. <a className="underline" href={CAR_PRICE_STUDY_URL} target="_blank" rel="noreferrer">Resale study ↗</a><br /> Lexus ES 300h (2018–2020): Dec. 22 nationwide sample of 22 matching dealer listings, $16,998–$28,990; median $23,778. Calibrated against <a className="underline" href={LEXUS_ES_HYBRID_PRICE_SOURCE} target="_blank" rel="noreferrer">model-year price data ↗</a> (asking prices, not sale prices; mileage up to 180,000).<br /> Amounts vary with mileage, condition, trim and location. Use the dealer search for actual current listings.</p></InfoDetails>
               {finderMinYear > finderMaxYear && <p role="alert">Check the year range.</p>}
               {finderResults.length === 0 ? (
                 <p className="mt-4 text-center text-sm text-slate-500 dark:text-zinc-500">No vehicles match your filters and budget. Try broadening your search.</p>
@@ -556,7 +557,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                             ? `$${formatMoney(r.priceMin)}`
                             : `$${formatMoney(r.priceMin)}–${formatMoney(r.priceMax)}`}
                         </p>
-                        <p className="text-[11px] text-slate-500 dark:text-zinc-500">typically, per the depreciation model</p>
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-500">{r.isUsed?usedCarPriceBasis(r.car)==="market-calibrated"?"Market-calibrated estimate":usedCarPriceBasis(r.car)==="model-calibrated"?"Model-calibrated estimate":"Segment-based estimate":"Estimated MSRP"}</p>
                         <div className="mt-2 flex items-baseline justify-between text-xs">
                           <span className="text-slate-600 dark:text-zinc-400">Monthly cash budget</span>
                           <span className="font-mono font-medium text-blue-400">
