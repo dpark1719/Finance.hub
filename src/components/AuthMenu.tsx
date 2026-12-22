@@ -25,17 +25,7 @@ export function AuthMenu() {
     setOpen(false);
   }, [configured]);
 
-  if (!configured) {
-    return (
-      <span
-        className="hidden max-w-[8rem] truncate rounded-md px-2 py-1.5 text-[10px] text-slate-500 dark:text-zinc-500 sm:inline"
-        title="Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY for accounts"
-      >
-        Account
-      </span>
-    );
-  }
-
+  if (!configured) return null;
   if (!ready) {
     return (
       <span className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-400 dark:text-zinc-600">

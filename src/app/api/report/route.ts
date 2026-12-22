@@ -1,9 +1,19 @@
+import { freshCache } from "@/lib/fresh-cache";
 import { buildStockReport } from "@/lib/report-builder";
 import { getFinnhubApiKey } from "@/lib/server-env";
 import { resolveStockQuery } from "@/lib/symbol-resolve";
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
+
+/** Keyed purely by resolved symbol (not the raw query text) so "AAPL", "aapl", and
+ * "apple" all hit one cache entry — matches sp500-heatmap/top-upside's TTL pattern. */
+const getCachedReport = freshCache(async (symbol: string) => {
+  const report = await buildStockReport(symbol, null);
+  if (!report.name && report.lastPrice == null && !report.metrics.some(m => m.score != null))
+    throw Error("No market data returned for this symbol. Check the ticker or try again shortly.");
+  return report;
+}, 60_000);
 
 export async function GET(req: NextRequest) {
   const envKey = getFinnhubApiKey();
@@ -18,6 +28,7 @@ export async function GET(req: NextRequest) {
     );
   }
   const raw = req.nextUrl.searchParams.get("symbol") ?? "";
+  if (!raw.trim() || raw.length > 80) return NextResponse.json({error:"Enter a ticker or company name (80 characters maximum)."},{status:400});
   try {
     let symbol = raw.trim();
     let resolutionNote: string | null = null;
@@ -26,9 +37,9 @@ export async function GET(req: NextRequest) {
       symbol = resolved.symbol;
       resolutionNote = resolved.resolutionNote;
     }
-    const report = await buildStockReport(symbol, resolutionNote);
+    const report = await getCachedReport(symbol);
     try {
-      return NextResponse.json(report);
+      return NextResponse.json({ ...report, resolutionNote });
     } catch (ser) {
       console.error("[api/report] JSON response error", ser);
       return NextResponse.json(

@@ -6,7 +6,7 @@ import {
 } from "@/lib/chart-period-return";
 import type { YahooChartRangeKey } from "@/lib/yahoo-chart-presets";
 import { YAHOO_CHART_PRESETS } from "@/lib/yahoo-chart-presets";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -37,9 +37,11 @@ export function StockPriceChart({ symbol }: { symbol: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const latest=useRef(0);
   const load = useCallback(
     async (r: YahooChartRangeKey) => {
       if (!symbol) return;
+      const ticket=++latest.current;
       setLoading(true);
       setError(null);
       setPoints([]);
@@ -48,6 +50,7 @@ export function StockPriceChart({ symbol }: { symbol: string }) {
           `/api/chart?symbol=${encodeURIComponent(symbol)}&range=${r}`,
         );
         const data = await res.json().catch(() => ({}));
+        if(ticket!==latest.current)return;
         if (!res.ok) {
           setError(typeof data.error === "string" ? data.error : "Chart failed");
           setPoints([]);
@@ -68,10 +71,11 @@ export function StockPriceChart({ symbol }: { symbol: string }) {
           })),
         );
       } catch {
+        if(ticket!==latest.current)return;
         setError("Network error");
         setPoints([]);
       } finally {
-        setLoading(false);
+        if(ticket===latest.current)setLoading(false);
       }
     },
     [symbol],

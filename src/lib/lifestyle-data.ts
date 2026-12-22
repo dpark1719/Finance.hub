@@ -1,9 +1,11 @@
+import {HUD_RENTS} from "./hud-rents";
 /**
  * Static data for the lifestyle calculator.
  * Sources: HUD FY2026 Fair Market Rents, Tax Foundation 2026 brackets,
  * BEA Regional Price Parities, BLS Consumer Expenditure Survey.
  */
 
+import { planBudget } from "./budget-plan";
 import type { CityData } from "./lifestyle-types";
 import { COL_EXTREME_LIFESTYLE_CITIES } from "./lifestyle-col-extremes";
 import { GENERATED_LIFESTYLE_CITIES } from "./lifestyle-generated-cities";
@@ -27,8 +29,6 @@ export const LIFESTYLE_CORE_CITIES: CityData[] = [
     rpp: 105.2,
     salesTax: 10.25,
     localIncomeTax: 0,
-    rentAreaNote:
-      "HUD FY2026 Fair Market Rent for the Chicago-Naperville-Elgin, IL-IN-WI metropolitan area (the full CBSA, not the city limits alone). HUD uses a metro-wide rent distribution—often around the 40th percentile—so it blends pricier neighborhoods with cheaper suburbs and smaller cities in the region. A 1 BR near this benchmark is more commonly found toward Rogers Park, Albany Park, Bridgeport, Avondale, south/west sides, or collar suburbs; Loop, River North, Streeterville, and Lincoln Park typically ask well above this for comparable units.",
   },
   { id: "houston", name: "Houston", state: "Texas", stateCode: "TX", country: "US", fmr: [939, 1057, 1282, 1719, 2010], rpp: 96.4, salesTax: 8.25, localIncomeTax: 0 },
   { id: "phoenix", name: "Phoenix", state: "Arizona", stateCode: "AZ", country: "US", fmr: [1004, 1126, 1353, 1830, 2100], rpp: 100.5, salesTax: 8.6, localIncomeTax: 0 },
@@ -49,8 +49,6 @@ export const LIFESTYLE_CORE_CITIES: CityData[] = [
     rpp: 129.0,
     salesTax: 9.375,
     localIncomeTax: 0,
-    rentAreaNote:
-      "HUD FY2026 Fair Market Rent for the San Francisco-Oakland-Hayward, CA metropolitan area (San Mateo County). The benchmark is metro-wide; Atherton’s market rents are often materially above this FMR.",
   },
   { id: "seattle", name: "Seattle", state: "Washington", stateCode: "WA", country: "US", fmr: [1484, 1737, 2091, 2802, 3235], rpp: 115.0, salesTax: 10.25, localIncomeTax: 0 },
   { id: "denver", name: "Denver", state: "Colorado", stateCode: "CO", country: "US", fmr: [1195, 1384, 1692, 2286, 2617], rpp: 108.5, salesTax: 8.81, localIncomeTax: 0 },
@@ -284,17 +282,18 @@ export const INCOME_LEVELS = [
 
 interface TaxBracket { min: number; max: number; rate: number }
 
+// https://www.irs.gov/newsroom/working-families-tax-cuts-individuals-and-workers
 const FEDERAL_BRACKETS: TaxBracket[] = [
-  { min: 0, max: 11925, rate: 0.10 },
-  { min: 11925, max: 48475, rate: 0.12 },
-  { min: 48475, max: 103350, rate: 0.22 },
-  { min: 103350, max: 197300, rate: 0.24 },
-  { min: 197300, max: 250525, rate: 0.32 },
-  { min: 250525, max: 626350, rate: 0.35 },
-  { min: 626350, max: Infinity, rate: 0.37 },
+  { min: 0, max: 12400, rate: 0.10 },
+  { min: 12400, max: 50400, rate: 0.12 },
+  { min: 50400, max: 105700, rate: 0.22 },
+  { min: 105700, max: 201775, rate: 0.24 },
+  { min: 201775, max: 256225, rate: 0.32 },
+  { min: 256225, max: 640600, rate: 0.35 },
+  { min: 640600, max: Infinity, rate: 0.37 },
 ];
 
-const STANDARD_DEDUCTION = 15700;
+const STANDARD_DEDUCTION = 16100;
 
 /* ── State income tax (simplified — top marginal / flat) ──────── */
 
@@ -417,6 +416,19 @@ export interface TaxBreakdown {
   effectiveRate: number;
 }
 
+export function stateCovered(city: CityData) {
+  return city.country !== "US" || Object.hasOwn(STATE_TAX, city.stateCode);
+}
+
+export function rentSource(city: CityData) {
+  if (HUD_RENTS[city.id]) return "HUD FY2026 area benchmark. Default rent plus utilities equals gross Fair Market Rent. Replace both with your own amounts for a specific home.";
+  if (city.rentAreaNote) return city.rentAreaNote;
+  if (!LIFESTYLE_CORE_CITIES.some(c => c.id === city.id)) return city.country === "US"
+    ? "Modeled rent from a regional price index. Replace with a local quote."
+    : "Modeled from a country baseline, in USD.";
+  return city.country === "US" ? "Metro budget estimate, in USD. Replace with your actual rent." : "International rent estimate in USD.";
+}
+
 export function computeTaxes(grossIncome: number, stateCode: string, localRate: number, country = "US"): TaxBreakdown {
   if (country !== "US") {
     const estimatedRate = 0.30;
@@ -441,8 +453,8 @@ export function computeTaxes(grossIncome: number, stateCode: string, localRate: 
 
   const localTax = grossIncome * (localRate / 100);
 
-  const ssWage = Math.min(grossIncome, 176100);
-  const fica = ssWage * 0.0620 + grossIncome * 0.0145;
+  const ssWage = Math.min(grossIncome, 184500);
+  const fica = ssWage * 0.0620 + grossIncome * 0.0145 + Math.max(0, grossIncome - 200000) * 0.009;
 
   const totalTax = federalTax + stateTax + localTax + fica;
   const netIncome = grossIncome - totalTax;
@@ -475,6 +487,8 @@ export interface BudgetBreakdown {
   insurance: number;
   personal: number;
   totalEssentials: number;
+  afterEssentials: number;
+  shortfall: number;
   discretionary: number;
   savingsCapacity: number;
   lifestyleTier: "struggling" | "tight" | "modest" | "comfortable" | "affluent";
@@ -496,7 +510,7 @@ export function computeBudget(city: CityData, grossIncome: number, householdSize
   const monthlyNet = taxes.netIncome / 12;
 
   const brIdx = bedroomsForHousehold(householdSize);
-  const rent = city.fmr[brIdx];
+  const grossRent = HUD_RENTS[city.id]?.[brIdx];
   const rentBedrooms = BR_LABELS[brIdx];
 
   const costScale = city.rpp / 100;
@@ -506,33 +520,9 @@ export function computeBudget(city: CityData, grossIncome: number, householdSize
   const transportation = Math.round(BASELINE_MONTHLY.transportation * costScale);
   const healthcare = Math.round(BASELINE_MONTHLY.healthcare * costScale * sizeScale);
   const utilities = Math.round(BASELINE_MONTHLY.utilities * costScale);
+  const rent = grossRent == null ? city.fmr[brIdx] : Math.max(0,grossRent - utilities);
   const insurance = Math.round(BASELINE_MONTHLY.insurance * sizeScale);
   const personal = Math.round(BASELINE_MONTHLY.personal * costScale * sizeScale);
 
-  const totalEssentials = rent + food + transportation + healthcare + utilities + insurance + personal;
-  const discretionary = Math.max(0, monthlyNet - totalEssentials);
-
-  const discretionaryRatio = monthlyNet > 0 ? discretionary / monthlyNet : 0;
-  let lifestyleTier: BudgetBreakdown["lifestyleTier"];
-  let tierColor: string;
-  if (monthlyNet < totalEssentials * 0.85) {
-    lifestyleTier = "struggling"; tierColor = "#ef4444";
-  } else if (discretionaryRatio < 0.10) {
-    lifestyleTier = "tight"; tierColor = "#f97316";
-  } else if (discretionaryRatio < 0.20) {
-    lifestyleTier = "modest"; tierColor = "#eab308";
-  } else if (discretionaryRatio < 0.35) {
-    lifestyleTier = "comfortable"; tierColor = "#22c55e";
-  } else {
-    lifestyleTier = "affluent"; tierColor = "#3b82f6";
-  }
-
-  const savingsCapacity = Math.max(0, discretionary * 0.5);
-
-  return {
-    taxes, monthlyNet, rent, rentBedrooms,
-    food, transportation, healthcare, utilities, insurance, personal,
-    totalEssentials, discretionary, savingsCapacity,
-    lifestyleTier, tierColor,
-  };
+  return { taxes, rentBedrooms, ...planBudget({monthlyNet, rent, food, transportation, healthcare, utilities, insurance, personal}) };
 }

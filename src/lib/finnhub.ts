@@ -156,6 +156,47 @@ export async function fetchPriceTarget(symbol: string) {
   return finnhubFetch<PriceTarget>("/stock/price-target", { symbol });
 }
 
+export interface CompanyNewsItem {
+  category?: string;
+  datetime?: number;
+  headline?: string;
+  id?: number;
+  related?: string;
+  source?: string;
+  summary?: string;
+  url?: string;
+}
+
+/** Recent company headlines — free-tier endpoint, unlike /stock/financials and
+ * /stock/price-target which return 403 without a paid plan. */
+export async function fetchCompanyNews(symbol: string, days = 14) {
+  const to = new Date();
+  const from = new Date(to.getTime() - days * 86_400_000);
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  return finnhubFetch<CompanyNewsItem[]>("/company-news", {
+    symbol,
+    from: iso(from),
+    to: iso(to),
+  });
+}
+
+export type RecommendationTrend = {
+  symbol: string;
+  period: string;
+  strongBuy: number;
+  buy: number;
+  hold: number;
+  sell: number;
+  strongSell: number;
+};
+
+/** Analyst recommendation counts by month — most recent period's sum is used as an
+ * analyst-coverage count (REVIEW.md's "N analysts" surfacing; free tier has no
+ * dedicated analyst-count field, so this is the closest available proxy). */
+export async function fetchRecommendationTrends(symbol: string) {
+  return finnhubFetch<RecommendationTrend[]>("/stock/recommendation", { symbol });
+}
+
 export async function fetchStockMetrics(symbol: string) {
   return finnhubFetch<StockMetricResponse>("/stock/metric", {
     symbol,

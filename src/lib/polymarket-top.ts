@@ -43,7 +43,7 @@ function parseNumberArray(v: unknown): number[] {
   if (Array.isArray(v)) {
     return v.map((x) => {
       const n = typeof x === "number" ? x : parseFloat(String(x));
-      return Number.isFinite(n) ? n : 0;
+      return Number.isFinite(n) ? n : NaN;
     });
   }
   if (typeof v === "string") {
@@ -61,7 +61,7 @@ function toNum(v: unknown): number {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "string") {
     const n = parseFloat(v);
-    return Number.isFinite(n) ? n : 0;
+    return Number.isFinite(n) ? n : NaN;
   }
   return 0;
 }
@@ -75,7 +75,8 @@ function parseMarket(m: Record<string, unknown>): PolymarketTopMarket | null {
   const names = parseStringArray(m.outcomes);
   const prices = parseNumberArray(m.outcomePrices);
   const outcomes: PolymarketOutcome[] = [];
-  const n = Math.max(names.length, prices.length);
+  if (names.length < 2 || names.length!==prices.length || prices.some(x=>!Number.isFinite(x))) return null;
+  const n=names.length;
   for (let i = 0; i < n; i++) {
     const name = names[i]?.trim() || `Outcome ${i + 1}`;
     let p = prices[i];
@@ -104,8 +105,8 @@ function parseMarket(m: Record<string, unknown>): PolymarketTopMarket | null {
 export async function fetchPolymarketTopByVolume24h(): Promise<PolymarketTopMarket[]> {
   const res = await fetch(GAMMA_TOP, {
     headers: { Accept: "application/json" },
-    /** Short ISR so Gamma updates often without hammering on every sub-request. */
-    next: { revalidate: 12 },
+
+    cache:"no-store", signal:AbortSignal.timeout(8000),
   });
   if (!res.ok) {
     throw new Error(`Polymarket Gamma HTTP ${res.status}`);

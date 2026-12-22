@@ -1,5 +1,8 @@
 "use client";
 
+import { WiseRates } from "@/components/WiseRates";
+import { FxMethods } from "@/components/FxMethods";
+import { FxOutlook } from "@/components/FxOutlook";
 import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
 import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -28,90 +31,6 @@ const RANGE_BUTTONS: { value: FxRange; label: string }[] = [
   { value: "1y", label: "1Y" },
   { value: "5y", label: "5Y" },
   { value: "max", label: "Max" },
-];
-
-/* ── 2026 projection data ─────────────────────────────────────── */
-
-interface FxProjection {
-  pair: string;
-  target: string;
-  bias: string;
-  biasColor: string;
-  summary: string;
-  reasons: string[];
-  catalysts: { type: "confirm" | "deny"; event: string }[];
-}
-
-const FX_PROJECTIONS: FxProjection[] = [
-  {
-    pair: "USD / JPY",
-    target: "138 – 148",
-    bias: "Yen Strengthening",
-    biasColor: "#22c55e",
-    summary:
-      "Consensus expects the yen to gradually recover as the BOJ continues its tightening cycle while the Fed eases. The carry-trade unwind and repatriation flows add downside pressure on USD/JPY.",
-    reasons: [
-      "BOJ raised rates to 0.50% in Jan 2025 and markets price further hikes toward 0.75–1.00% through 2026",
-      "Fed expected to cut 75–100 bps by end of 2026, narrowing the US-Japan rate differential",
-      "Japanese institutional investors repatriating foreign bond holdings as domestic yields rise",
-      "Carry-trade unwind risk: leveraged yen-short positions remain elevated and vulnerable to sudden squeezes",
-      "Japan's trade balance improving with lower energy import costs and stronger auto/chip exports",
-    ],
-    catalysts: [
-      { type: "confirm", event: "BOJ hikes to 0.75%+ at any 2026 meeting — signals confidence in sustained inflation above 2%" },
-      { type: "confirm", event: "Fed cuts 50+ bps by mid-2026 — compresses rate spread and weakens dollar bid" },
-      { type: "confirm", event: "Japan spring wage negotiations (Shunto) deliver 4%+ raises — supports BOJ's tightening case" },
-      { type: "deny", event: "BOJ pauses or reverses due to recession risk — yen-weakening resumes if policy pivots dovish" },
-      { type: "deny", event: "US inflation re-accelerates, forcing the Fed to hold or hike — widens differential again" },
-      { type: "deny", event: "Global risk-off event triggers USD safe-haven demand, overpowering yen repatriation flows" },
-    ],
-  },
-  {
-    pair: "USD / KRW",
-    target: "1,320 – 1,400",
-    bias: "Won Modest Gain",
-    biasColor: "#3b82f6",
-    summary:
-      "The won is projected to strengthen modestly as Korea's semiconductor export cycle peaks and Fed rate cuts weaken the dollar. However, geopolitical risk and BOK easing keep gains limited.",
-    reasons: [
-      "Memory chip super-cycle: Samsung & SK Hynix benefiting from AI-driven HBM demand, driving record export revenues",
-      "Fed rate cuts expected to weaken the broad dollar index (DXY), giving room for EM Asian FX appreciation",
-      "BOK likely to ease cautiously (25 bps cuts) to support domestic growth while managing won stability",
-      "Foreign portfolio inflows returning to Korean equities (KOSPI rerating on chip earnings)",
-      "Current account surplus expanding on strong tech exports and normalizing energy imports",
-    ],
-    catalysts: [
-      { type: "confirm", event: "Samsung/SK Hynix post record quarterly earnings — validates chip cycle thesis and draws FX inflows" },
-      { type: "confirm", event: "DXY index falls below 100 — signals broad dollar weakness benefiting Asian FX" },
-      { type: "confirm", event: "South Korea removed from US Treasury FX monitoring list — removes overhang on won policy" },
-      { type: "deny", event: "China slowdown deepens, dragging Korean exports — won weakens on trade balance fears" },
-      { type: "deny", event: "North Korea provocation or political instability — triggers risk premium on won assets" },
-      { type: "deny", event: "Global chip glut or AI capex pullback — reverses the semiconductor earnings cycle" },
-    ],
-  },
-  {
-    pair: "KRW / JPY",
-    target: "0.098 – 0.108",
-    bias: "Range-Bound",
-    biasColor: "#eab308",
-    summary:
-      "This cross is caught between two forces: a recovering yen (BOJ tightening) and a firming won (chip exports). Consensus sees a relatively stable range with slight yen outperformance given the magnitude of BOJ policy shift.",
-    reasons: [
-      "BOJ tightening is a larger policy shift than BOK easing, giving the yen a relative edge in this cross",
-      "Both currencies benefit from Fed cuts and USD weakness, partially offsetting each other",
-      "Japan-Korea trade normalization (post-2023 thaw) reducing friction in bilateral capital flows",
-      "Korean tourists to Japan remain strong, creating steady KRW selling / JPY buying flow",
-      "Relative equity valuations: KOSPI cheaper than Nikkei may attract capital toward won",
-    ],
-    catalysts: [
-      { type: "confirm", event: "BOJ hikes faster than BOK cuts — widens Japan-Korea rate spread in yen's favor" },
-      { type: "confirm", event: "Cross holds 0.095–0.110 range through H1 2026 — validates range-bound thesis" },
-      { type: "confirm", event: "Japan-Korea bilateral trade and tourism flows remain stable — supports equilibrium" },
-      { type: "deny", event: "BOJ forced to pause while BOK cuts aggressively — tips the cross sharply toward won strength" },
-      { type: "deny", event: "Korean exports surge far beyond expectations — breaks the cross out of range on won strength" },
-      { type: "deny", event: "Japan enters technical recession — yen reverses gains and cross spikes higher" },
-    ],
-  },
 ];
 
 function InteractiveChart({
@@ -278,7 +197,7 @@ function fetchPairHistory(from: string, to: string, range: FxRange): Promise<FxR
 
 export default function FxPage() {
   const [amountStr, setAmountStr] = useState("1");
-  const amount = Number(amountStr) || 0;
+  const amount = Number(amountStr);
   const [from, setFrom] = useState("USD");
   const [to, setTo] = useState("JPY");
   const [result, setResult] = useState<FxResponse | null>(null);
@@ -501,6 +420,7 @@ export default function FxPage() {
   }, []);
 
   const handleConvert = async () => {
+    if (!amountStr.trim() || !Number.isFinite(amount) || amount <= 0) { setResult(null); setConvertError("Enter a positive amount."); return; }
     if (from === to) {
       setConvertError("Choose two different currencies.");
       setResult(null);
@@ -520,10 +440,10 @@ export default function FxPage() {
   };
 
   const displayConverted = useMemo(() => {
-    if (!result || !result.converted) return null;
-    const v = result.converted[to];
+    if (!result || result.base !== from || !amountStr.trim() || amount <= 0) return null;
+    const v = result.rates[to] * amount;
     return typeof v === "number" && Number.isFinite(v) ? v : null;
-  }, [result, to]);
+  }, [result, to, from, amount, amountStr]);
 
   const swap = () => {
     setFrom(to);
@@ -567,7 +487,7 @@ export default function FxPage() {
             <p className="mt-1 font-mono text-sm text-slate-600 dark:text-zinc-400">
               1 {quoteCode} = {inverse !== null ? inverse.toLocaleString(undefined, { maximumFractionDigits: 8 }) : "—"} {baseCode}
             </p>
-            <p className="mt-2 text-xs text-slate-500 dark:text-zinc-500">Updated: {formatTs(updatedAt)}</p>
+            <p className="mt-2 text-xs text-slate-500 dark:text-zinc-500">Rate date {data?.date} · Retrieved {formatTs(updatedAt)}</p>
             <div className="mt-3 border-t border-slate-200 dark:border-zinc-800/80 pt-3">
               <div className="mb-2 flex flex-wrap gap-1">
                 {RANGE_BUTTONS.map(({ value, label: btnLabel }) => (
@@ -607,7 +527,7 @@ export default function FxPage() {
           Currency Exchange
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-          Live mid-market rates from the European Central Bank via Frankfurter. Compare pairs and
+          Daily reference rates from the European Central Bank via Frankfurter. Compare pairs and
           hover over charts to see exact rates on any date.
         </p>
       </header>
@@ -677,7 +597,7 @@ export default function FxPage() {
 
         {displayConverted !== null && (
           <div className="mt-8 rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-black/20 p-6">
-            <p className="text-sm text-slate-500 dark:text-zinc-500">You receive</p>
+            <p className="text-sm text-slate-500 dark:text-zinc-500">Estimated conversion before fees</p>
             <p className="mt-1 break-words text-3xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
               {displayConverted.toLocaleString(undefined, { maximumFractionDigits: 4 })}{" "}
               <span className="text-xl font-medium text-slate-600 dark:text-zinc-400 sm:text-2xl">{to}</span>
@@ -734,6 +654,9 @@ export default function FxPage() {
         )}
       </section>
 
+      <WiseRates from={from} to={to} amount={amount} />
+      <FxMethods key={`${from}:${to}:${amountStr}`} from={from} to={to} amount={amount} reference={result?.base === from && result.rates[to] ? {rate:result.rates[to],date:result.date} : null} />
+
       <section className="mt-10">
         <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Popular pairs</h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
@@ -747,68 +670,7 @@ export default function FxPage() {
         </div>
       </section>
 
-      {/* ── 2026 Projections ─────────────────────────────── */}
-      <section className="mt-12">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-white">2026 Consensus Projections</h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
-          Wall Street and major bank forecasts compiled as of Q1 2026. Projections are mid-range consensus — actual outcomes depend on the catalysts listed below.
-        </p>
-        <div className="mt-6 grid gap-5 lg:grid-cols-3">
-          {FX_PROJECTIONS.map((proj) => (
-            <div key={proj.pair} className="rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50/95 dark:bg-zinc-900/40 p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">{proj.pair}</p>
-                  <p className="mt-1 font-mono text-xl font-semibold text-slate-900 dark:text-white">{proj.target}</p>
-                </div>
-                <span
-                  className="mt-1 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider"
-                  style={{
-                    backgroundColor: proj.biasColor + "20",
-                    color: proj.biasColor,
-                    border: `1px solid ${proj.biasColor}50`,
-                  }}
-                >
-                  {proj.bias}
-                </span>
-              </div>
-
-              <p className="mt-3 text-sm leading-relaxed text-slate-700 dark:text-zinc-300">{proj.summary}</p>
-
-              <div className="mt-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">Key Drivers</p>
-                <ul className="mt-2 space-y-1.5">
-                  {proj.reasons.map((r, i) => (
-                    <li key={i} className="flex items-start gap-2 text-sm text-slate-700 dark:text-zinc-300">
-                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: proj.biasColor }} />
-                      {r}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="mt-4 border-t border-slate-200 dark:border-zinc-800 pt-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">Events to Watch</p>
-                <ul className="mt-2 space-y-1.5">
-                  {proj.catalysts.map((c, i) => (
-                    <li key={i} className="flex items-start gap-2 text-sm text-slate-600 dark:text-zinc-400">
-                      <span className="mt-0.5 shrink-0 text-slate-600 dark:text-zinc-600">{c.type === "confirm" ? "✓" : "✗"}</span>
-                      <span>
-                        <span className={c.type === "confirm" ? "text-green-400/80" : "text-red-400/80"}>{c.type === "confirm" ? "Confirms" : "Denies"}</span>
-                        {" — "}{c.event}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <p className="mt-6 text-xs text-slate-600 dark:text-zinc-600">
-          Sources: Goldman Sachs, Morgan Stanley, JPMorgan, Barclays, ING, MUFG, Nomura Research, Reuters polls. Forecasts are not financial advice and carry significant uncertainty.
-        </p>
-      </section>
+      <FxOutlook />
     </main>
   );
 }

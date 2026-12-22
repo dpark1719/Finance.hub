@@ -5,10 +5,10 @@ Personal finance command center built with Next.js. It brings market data, macro
 ## What it includes
 
 - Stock report cards, price charts, S&P 500/KOSPI heat maps, and watchlists
-- Cost-of-living and lifestyle affordability comparisons across US cities
-- Foreign-exchange rates, policy-rate history, savings, and credit-card comparisons
-- Capital-flow charts and high-volume prediction-market probabilities
-- Compound-interest, mortgage, FIRE, and debt-payoff calculators
+- Cost-of-living and lifestyle affordability comparisons across 1,349 cities in USD
+- Foreign-exchange rates, historical FX scenarios, policy rates and interbank proxies, savings, and credit-card comparisons
+- Price momentum charts and high-volume prediction-market probabilities
+- Compound-interest, mortgage, FIRE, debt-payoff and car calculators with used dealer inventory
 - Optional Supabase sign-in for saved preferences, watchlists, and scenarios
 
 ## Architecture
@@ -33,7 +33,7 @@ No specialized hardware is required.
 | Use | Requirement |
 | --- | --- |
 | Development | Any current macOS, Windows, or Linux computer; 8 GB RAM recommended |
-| Runtime | Node.js 20+ and npm |
+| Runtime | Node.js 22.12+ and npm |
 | Client | A modern desktop or mobile browser |
 | External services | Finnhub account for stock reports; Supabase project for sign-in and saved data |
 
@@ -51,34 +51,34 @@ Open [http://localhost:3001](http://localhost:3001). Add the following values to
 
 ```dotenv
 FINNHUB_API_KEY=
+FRED_API_KEY=
+MARKETCHECK_API_KEY=
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 ```
 
-For persisted user data, apply `supabase/migrations/20260407120000_user_data.sql` to the Supabase project. Keep secrets in `.env.local`; never commit them.
+Finnhub enables stock reports, FRED supplies macro data and MarketCheck enables dealer search. Keep server keys private. For account features, review the migrations in `supabase/migrations` in order in a disposable environment. Grade history requires the additional snapshot migration, a server-only service role key and the cron secret. The optional `setup:hooks` command enables automatic pushing and should stay off for local reviews.
 
-## Test procedure
+## Verification
 
-This repository currently uses the production build as its integration check. It compiles the app, runs TypeScript and ESLint validation, prerenders static routes, and verifies dynamic route handlers can be bundled.
+Run from a checkout of this branch using the lockfile.
 
 ```bash
 npm ci
+npm test
+npm run lint
 npm run build
 ```
 
-For a manual smoke test, run `npm run dev` and verify the home page plus `/stocks`, `/lifestyle`, `/fx`, `/rates`, `/savings`, `/credit-cards`, `/flows`, `/polymarket`, and `/calculators`. Features backed by third-party services require the matching environment variables and network access.
+With the server running, use `npm run check:feeds` for card and FX data. Append `-- --inventory` to make one sample dealer search, which may consume provider quota. The default origin is http://127.0.0.1:3001. Set `REVIEW_URL` to use another loopback port. This is an on-demand test. A pass only checks data shape, dates and filters. Confirm card terms and inventory at the issuer or dealer.
 
-## Results
+## Data maintenance
 
-Latest local verification on **September 17, 2026**:
-
-| Check | Result |
-| --- | --- |
-| Dependency install | Passed |
-| Production build | Passed |
-| Type checking | Passed |
-| Static generation | 32/32 pages generated |
-| Lint | Passed with one non-blocking unused-variable warning in generated KOSPI lookup data |
+- Run `npm run generate:sp500` when index membership changes. Review the ticker diff before committing. Review KOSPI coverage separately.
+- The cost catalog models 2026 cars. Refresh model years, pricing, insurance, energy and fuel assumptions before changing that base year. Dealer inventory is independent.
+- Review the single-filer tax schedule annually and review cost benchmarks whenever new figures become available. Unmodeled states are flagged. International comparisons assume 30% tax.
+- Card source age refers to the export revision. Check the conflict rules in `src/lib/card-offers.ts` against issuer offers. The interface suppresses prices and rankings when the source exceeds 30 days or has no revision.
+- Grade comparisons use fixed thresholds unless a fresh, sufficiently large peer sample is in memory. Avoid mixing grades across methodology versions when analyzing history.
 
 ## Project map
 
@@ -91,3 +91,20 @@ supabase/            Local config and database migrations
 ```
 
 See [`LLM_PROJECT_CONTEXT.md`](LLM_PROJECT_CONTEXT.md) for a compact, AI-friendly product and codebase briefing.
+
+### Local review health checks
+
+`npm run check:preview` verifies the ten main public routes and sample stock, chart,
+FX-independent budget, rates, savings, sentiment, momentum and market-listing APIs.
+Run `npm run check:feeds` alongside it for dated currency/card feed checks; use
+`-- --inventory` only when intending to consume one inventory search. Both restrict
+checks to a loopback preview via `REVIEW_URL`. Authenticated account flows and
+snapshot writes require a separately configured test account/database, not production
+credentials. The grade endpoint excludes older, unversioned grade methods and
+non-overlapping forward price windows are used; this is not a benchmark-adjusted or
+validated prediction model. The car comparison requires three other same-trim,
+similar-year and similar-mileage search matches; not an appraisal. The card budget
+filter uses normal eligible spend over the offer window, not a credit recommendation.
+
+After a Mac restart, run `npm run review:preview` from the review checkout to serve
+the previously built local site on port 34272. Run `npm run build` first after editing.

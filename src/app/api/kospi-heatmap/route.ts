@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 
 const getCachedHeatmap = unstable_cache(
   async (range: HeatmapRangeKey) => buildKospiHeatmapPayload(range),
-  ["kospi-heatmap-v2-cap-sanitize"],
+  ["kospi-heatmap-v3-market-time"],
   { revalidate: 3600 },
 );
 

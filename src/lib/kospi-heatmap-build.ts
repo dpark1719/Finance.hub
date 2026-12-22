@@ -26,6 +26,7 @@ export type KospiHeatmapLeafJSON = {
   companyName?: string;
   size: number;
   changePct: number | null;
+  marketTime: number | null;
   o: number | null;
   h: number | null;
   l: number | null;
@@ -79,6 +80,7 @@ function leafFromTicker(
     ...(companyName ? { companyName } : {}),
     size: treemapSizeFromPerformance(leafSize(q), changePct),
     changePct,
+    marketTime: q?.marketTime ?? null,
     o: q?.o ?? null,
     h: q?.h ?? null,
     l: q?.l ?? null,

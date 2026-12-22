@@ -4,6 +4,7 @@
  */
 
 import type { CarType, FuelType } from "./car-data";
+import { canonicalVehicle, type ListingSearchParams } from "./car-search";
 
 export type MarketplaceId = "autotrader" | "carscom" | "cargurus";
 
@@ -11,25 +12,25 @@ export type MarketplaceLink = {
   id: MarketplaceId;
   label: string;
   href: string;
+  note?: string;
 };
 
 export type MarketplaceSearchOpts = {
   make: string;
   model: string;
-  year: number;
+  /** Year band this card covers — set both equal for a single-year row */
+  yearMin: number;
+  yearMax: number;
   zip: string;
   /** Tier / budget ceiling (upper bound for price filter) */
   maxPrice: number;
-  /** Finder “max mileage” cap when this row has no odometer */
-  finderMaxMileageCap: number;
-  /** Estimated odometer for this used row — drives mileage min/max on the marketplace */
-  listingMileage: number | null;
   rowIsUsed: boolean;
   fuel: FuelType;
   /** First type on the model — used for body-style filters */
   primaryBodyType: CarType;
-  /** Listing / estimated price for this row — tight min/max price search */
-  estimatedListPrice: number;
+  /** Estimated price range for this card — drives min/max price search */
+  estimatedPriceMin: number;
+  estimatedPriceMax: number;
 };
 
 function hashToUint(s: string): number {
@@ -41,15 +42,16 @@ function hashToUint(s: string): number {
   return h >>> 0;
 }
 
-/** Stable per vehicle+year: which dealer site gets the deep link for this row. */
-export function pickMarketplaceForListing(carId: string, year: number): MarketplaceId {
-  const order: MarketplaceId[] = ["autotrader", "carscom", "cargurus"];
-  return order[hashToUint(`${carId}:${year}`) % 3];
+/** Stable per vehicle+year-band: which dealer site gets the deep link for this row. */
+export function pickMarketplaceForListing(carId: string, yearMin: number): MarketplaceId {
+  // Prefer the structured model search rather than routing to sites whose names and IDs may not match.
+  void carId; void yearMin;
+  return "carscom";
 }
 
-/** Stable per vehicle+year: one peer marketplace link per row. */
-export function pickPeerMarketplace(carId: string, year: number): "craigslist" | "facebook" {
-  return hashToUint(`peer:${carId}:${year}`) % 2 === 0 ? "craigslist" : "facebook";
+/** Stable per vehicle+year-band: one peer marketplace link per row. */
+export function pickPeerMarketplace(carId: string, yearMin: number): "craigslist" | "facebook" {
+  return hashToUint(`peer:${carId}:${yearMin}`) % 2 === 0 ? "craigslist" : "facebook";
 }
 
 export function slugPart(s: string): string {
@@ -62,25 +64,103 @@ export function slugPart(s: string): string {
     .replace(/^-|-$/g, "");
 }
 
-function carsComModelParam(make: string, model: string): string {
-  return `${slugPart(make)}-${slugPart(model)}`;
+// Cars.com uses underscores INSIDE make/model names, and only a single
+// hyphen BETWEEN the make and model (e.g. mercedes_benz-c_class).
+// See its actual model checkboxes and canonical shopping pages.
+function carsComToken(s: string): string {
+  return slugPart(s.replace(/\+/g, " plus")).replace(/-/g, "_");
 }
 
-/** Cars.com body_style_slugs[] value */
-function carsComBodySlug(t: CarType): string {
-  const m: Record<CarType, string> = {
-    sedan: "sedan",
-    suv: "suv",
-    truck: "truck",
-    hatchback: "hatchback",
-    luxury: "sedan",
-    sports: "coupe",
-    minivan: "minivan",
-    ev: "suv",
+function appendCarsComVehicle(p: URLSearchParams, make: string, model: string) {
+  const makeId = carsComToken(make);
+  let modelId = carsComToken(model);
+  // Tolerate an already-entered make in the model box.
+  if (modelId.startsWith(makeId + "_")) modelId = modelId.slice(makeId.length + 1);
+  const aliases: Record<string, {model: string; body?: string}> = {
+    "honda-crv": {model: "cr_v"},
+    "honda-hrv": {model: "hr_v"},
+    "ford-f150": {model: "f_150"},
+    "honda-civic_hatchback": {model: "civic", body: "hatchback"},
+    "honda-civic_sedan": {model: "civic", body: "sedan"},
+    "mazda-mazda3_hatchback": {model: "mazda3", body: "hatchback"},
+    "mazda-mazda3_sedan": {model: "mazda3", body: "sedan"},
+    "mazda-mazda_3": {model: "mazda3"},
+    "subaru-impreza_hatchback": {model: "impreza", body: "hatchback"},
   };
-  return m[t] ?? "sedan";
+  const alias = aliases[makeId + "-" + modelId];
+  // Some catalog labels are vehicle families, not individual Cars.com models.
+  // Select the provider's relevant variants rather than sending an invalid model.
+  // These identifiers are taken from the public BMW and Lexus model filters.
+  const families: Record<string, string[]> = {
+    "bmw-3_series": ["320","328","328_gran_turismo","330","330e","335","m340"],
+    "bmw-5_series": ["525","528","530","530e","535","535_gran_turismo","540","550_gran_turismo","m550"],
+    "lexus-es": ["es_300","es_300h","es_330","es_350"],
+    "lexus-is": ["is_250","is_300","is_350","is_f"],
+    "lexus-rx": ["rx_300","rx_330","rx_350","rx_350h","rx_350l","rx_450h","rx_450h_plus","rx_500h"],
+    "lexus-nx": ["nx_200t","nx_300","nx_300h","nx_350","nx_350h","nx_450h_plus"],
+  };
+  p.append("makes[]", makeId);
+  for (const id of families[makeId + "-" + modelId] ?? [alias?.model ?? modelId]) {
+    p.append("models[]", makeId + "-" + id);
+  }
+  if (alias?.body) p.append("body_style_slugs[]", alias.body);
 }
 
+
+// Cars.com search parameters: preserve the actual user-selected bounds, not a
+// widened price estimate. Site-side support and canonical model slugs may vary.
+export function buildExactCarsComSearchLink(q: ListingSearchParams): MarketplaceLink {
+  const p = new URLSearchParams({
+    stock_type: q.condition, zip: q.zip, maximum_distance: String(q.radiusMiles),
+    year_min: String(q.yearMin), year_max: String(q.yearMax),
+    price_min: String(q.priceMin), price_max: String(q.priceMax),
+    mileage_max: String(q.maxMiles),
+  });
+  appendCarsComVehicle(p,q.make,q.model);
+  if(q.fuel==="hybrid" || q.fuel==="electric") p.append("fuel_slugs[]", q.fuel);
+  if(q.maxMiles>=500000) p.delete("mileage_max");
+  return {id:"carscom",label:"Cars.com",href:"https://www.cars.com/shopping/results/?"+p.toString()};
+}
+
+/** Model paths verified from public CarGurus model and manufacturer pages.
+ * No invented entity IDs or silent substitution for unmapped models.
+ */
+const CG_MODELS: Record<string, [string,string]> = {
+  "honda-crv":["m6","d589"],"honda-civic":["m6","d586"],"honda-accord":["m6","d585"],
+  "toyota-rav4":["m7","d306"],"toyota-camry":["m7","d292"],"toyota-corolla":["m7","d295"],
+  "tesla-model3":["m112","d2475"],"tesla-modely":["m112","d3044"],
+  "ford-f150":["m2","d337"],"bmw-3series":["m3","d1512"],
+  "lexus-es":["m37","d2720"],"lexus-rx":["m37","d2647"],
+};
+const compact=(s:string)=>slugPart(s).replace(/-/g,"");
+function externalModelName(make:string,model:string) {
+  const m=slugPart(model), brand=slugPart(make);
+  return m.startsWith(brand+"-")?m.slice(brand.length+1):m;
+}
+export function buildExactAutotraderLink(q:ListingSearchParams):MarketplaceLink{
+  const model=externalModelName(q.make,q.model);
+  const modelAliases:Record<string,string>={"honda-crv":"cr-v","honda-hrv":"hr-v","ford-f150":"f-150","tesla-model3":"model-3","tesla-modely":"model-y","mazda-mazda3-sedan":"mazda3","mazda-mazda3-hatchback":"mazda3"};
+  const make=slugPart(q.make);
+  const p=new URLSearchParams({zip:q.zip,searchRadius:String(q.radiusMiles),startYear:String(q.yearMin),endYear:String(q.yearMax),minPrice:String(q.priceMin),maxPrice:String(q.priceMax)});
+  if(q.maxMiles<500000)p.set("maxMileage",String(q.maxMiles));
+  const fuel=q.fuel==="hybrid"?"HYB":q.fuel==="electric"?"ELE":null;
+  if(fuel)p.set("fuelTypeGroup",fuel);
+  return {id:"autotrader",label:"Autotrader",href:`https://www.autotrader.com/cars-for-sale/${q.condition==="used"?"used-cars":"new-cars"}/${make}/${modelAliases[make+"-"+model]??model}?${p.toString()}`,note:q.fuel==="gas"?"Check gasoline filter on site.":undefined};
+}
+export function buildExactCarGurusLink(q:ListingSearchParams):MarketplaceLink{
+  const p=new URLSearchParams({srpVariation:"DEFAULT_SEARCH",zip:q.zip,sortType:"BEST_MATCH",sortDirection:"ASC",distance:String(q.radiusMiles),startYear:String(q.yearMin),endYear:String(q.yearMax),minPrice:String(q.priceMin),maxPrice:String(q.priceMax),isDeliveryEnabled:"false"});
+  if(q.maxMiles<500000)p.set("maxMileage",String(q.maxMiles));
+  const variant=compact(q.make)==="lexus" && /^(es300h|es350)$/.test(compact(externalModelName(q.make,q.model)));
+  const ids=CG_MODELS[variant?"lexus-es":compact(q.make)+"-"+compact(externalModelName(q.make,q.model))];
+  if(q.condition==="new")return {id:"cargurus",label:"CarGurus",href:"https://www.cargurus.com/",note:"Choose New and enter your criteria manually."};
+  if(ids)p.set("makeModelTrimPaths",ids[0]+","+ids[0]+"/"+ids[1]);
+  const note=[!ids?"Select make and model manually (ID not verified).":"",variant?`Select ${q.model} trim in Lexus ES results.`:"",q.fuel!=="any"?"Verify fuel type manually.":""].filter(Boolean).join(" ");
+  return {id:"cargurus",label:"CarGurus",href:"https://www.cargurus.com/search?"+p.toString(),note:note||undefined};
+}
+export function buildExactMarketplaceLinks(q:ListingSearchParams): MarketplaceLink[]{
+  const normalized={...q,...canonicalVehicle(q.make,q.model)};
+  return [buildExactCarsComSearchLink(normalized),buildExactAutotraderLink(normalized),buildExactCarGurusLink(normalized)];
+}
 /** Cars.com fuel_type[] style slug (best-effort). */
 function carsComFuelSlug(f: FuelType): string | undefined {
   if (f === "hybrid") return "hybrid";
@@ -116,44 +196,20 @@ function zip5(zip: string): string {
 }
 
 /**
- * Tight price band around this listing’s price (e.g. $7,591 → ~$7.0k–$8.2k search),
- * still capped by tier max.
+ * Price band for a card's search (already a range for grouped year-bands; widened
+ * slightly and capped by tier max so the search isn't unrealistically narrow).
  */
 export function listingPriceSearchBand(
-  listPrice: number,
+  priceMin: number,
+  priceMax: number,
   tierMax: number,
 ): { min: number; max: number } {
-  const est = Math.max(500, listPrice);
-  const cap = Math.max(5000, Math.round(tierMax / 500) * 500);
-  const spread = Math.max(350, Math.round(est * 0.08));
-  const min = Math.max(500, est - spread);
-  let max = Math.min(cap, est + spread);
-  if (max <= min) max = min + 400;
+  const cap = Math.max(0, Math.floor(tierMax));
+  const spread = Math.max(350, Math.round(priceMin * 0.08));
+  const min = Math.min(Math.max(0,cap-1), Math.max(500, priceMin - spread));
+  let max = Math.min(cap, Math.max(priceMax, priceMin) + spread);
+  if (max <= min) max = cap;
   return { min, max };
-}
-
-/** Odometer range encoded in marketplace URLs (or finder cap only). */
-export type MileageSearchBand =
-  | { tag: "range"; minMileage: number; maxMileage: number }
-  | { tag: "cap"; maxMileage: number };
-
-/**
- * Mileage search window around this row’s odometer (e.g. 72,000 → ~64.8k–79.2k mi).
- * Falls back to finder cap only when no mileage (e.g. new cars).
- */
-export function mileageSearchWindow(
-  listingMileage: number | null | undefined,
-  finderCap: number,
-): MileageSearchBand {
-  const cap = Math.max(1000, finderCap);
-  if (listingMileage != null && listingMileage > 0) {
-    const minMileage = Math.max(0, Math.floor(listingMileage * 0.9));
-    let maxMileage = Math.ceil(listingMileage * 1.1);
-    maxMileage = Math.max(maxMileage, minMileage + 2000);
-    maxMileage = Math.min(maxMileage, Math.max(listingMileage + 25000, cap));
-    return { tag: "range", minMileage, maxMileage };
-  }
-  return { tag: "cap", maxMileage: cap };
 }
 
 export function buildSingleMarketplaceSearchLink(
@@ -163,16 +219,14 @@ export function buildSingleMarketplaceSearchLink(
   const zip = zip5(opts.zip);
   const makeS = slugPart(opts.make);
   const modelS = slugPart(opts.model);
-  const carsModel = carsComModelParam(opts.make, opts.model);
-  const year = opts.year;
+  const yearMin = opts.yearMin;
+  const yearMax = opts.yearMax;
   const used = opts.rowIsUsed;
   const { min: minP, max: maxPrice } = listingPriceSearchBand(
-    opts.estimatedListPrice,
+    opts.estimatedPriceMin,
+    opts.estimatedPriceMax,
     opts.maxPrice,
   );
-  const mileWin = used
-    ? mileageSearchWindow(opts.listingMileage, opts.finderMaxMileageCap)
-    : null;
 
   const labels: Record<MarketplaceId, string> = {
     autotrader: "Autotrader",
@@ -184,16 +238,10 @@ export function buildSingleMarketplaceSearchLink(
     const atParams = new URLSearchParams();
     atParams.set("searchRadius", "50");
     atParams.set("zip", zip);
-    atParams.set("startYear", String(year));
-    atParams.set("endYear", String(year));
+    atParams.set("startYear", String(yearMin));
+    atParams.set("endYear", String(yearMax));
     atParams.set("minPrice", String(minP));
     atParams.set("maxPrice", String(maxPrice));
-    if (used && mileWin) {
-      if (mileWin.tag === "range") {
-        atParams.set("minMileage", String(mileWin.minMileage));
-      }
-      atParams.set("maxMileage", String(mileWin.maxMileage));
-    }
     const fg = autotraderFuelGroup(opts.fuel);
     if (fg) atParams.set("fuelTypeGroup", fg);
     const bg = autotraderBodyGroup(opts.primaryBodyType);
@@ -209,23 +257,16 @@ export function buildSingleMarketplaceSearchLink(
   if (marketplace === "carscom") {
     const cc = new URLSearchParams();
     cc.set("stock_type", used ? "used" : "new");
-    cc.append("makes[]", makeS);
-    cc.append("models[]", carsModel);
-    cc.append("body_style_slugs[]", carsComBodySlug(opts.primaryBodyType));
+    appendCarsComVehicle(cc,opts.make,opts.model);
+    // The exact model is the key; do not guess a body style from a catalog category.
     const fs = carsComFuelSlug(opts.fuel);
     if (fs) cc.append("fuel_slugs[]", fs);
-    cc.set("year_min", String(year));
-    cc.set("year_max", String(year));
+    cc.set("year_min", String(yearMin));
+    cc.set("year_max", String(yearMax));
     cc.set("zip", zip);
     cc.set("maximum_distance", "50");
     cc.set("price_min", String(minP));
     cc.set("price_max", String(maxPrice));
-    if (used && mileWin) {
-      if (mileWin.tag === "range") {
-        cc.set("mileage_min", String(mileWin.minMileage));
-      }
-      cc.set("mileage_max", String(mileWin.maxMileage));
-    }
     return {
       id: "carscom",
       label: labels.carscom,
@@ -244,18 +285,12 @@ export function buildSingleMarketplaceSearchLink(
   cg.set("searchZip", zip);
   cg.set("distance", "500");
   cg.set("searchType", used ? "USED" : "NEW");
-  cg.set("minYear", String(year));
-  cg.set("maxYear", String(year));
+  cg.set("minYear", String(yearMin));
+  cg.set("maxYear", String(yearMax));
   cg.set("makeNames", opts.make);
   cg.set("modelNames", cgModel);
   cg.set("priceMin", String(minP));
   cg.set("priceMax", String(maxPrice));
-  if (used && mileWin) {
-    if (mileWin.tag === "range") {
-      cg.set("mileageMin", String(mileWin.minMileage));
-    }
-    cg.set("mileageMax", String(mileWin.maxMileage));
-  }
 
   return {
     id: "cargurus",
@@ -333,6 +368,11 @@ export function defaultCraigslistSubdomainFromZip(zip: string): string {
     "112": "newyork",
     "113": "newyork",
     "114": "newyork",
+    "537": "madison",
+    "535": "madison",
+    "536": "madison",
+    "532": "milwaukee",
+    "531": "milwaukee",
     "606": "chicago",
     "607": "chicago",
     "608": "chicago",
@@ -364,6 +404,8 @@ export const CRAIGSLIST_SITE_OPTIONS: { value: string; label: string }[] = [
   { value: "sandiego", label: "San Diego" },
   { value: "sfbay", label: "SF Bay Area" },
   { value: "newyork", label: "New York" },
+  { value: "madison", label: "Madison" },
+  { value: "milwaukee", label: "Milwaukee" },
   { value: "chicago", label: "Chicago" },
   { value: "dallas", label: "Dallas" },
   { value: "miami", label: "Miami" },
@@ -380,15 +422,15 @@ export const CRAIGSLIST_SITE_OPTIONS: { value: string; label: string }[] = [
 export type PeerSearchOpts = {
   make: string;
   model: string;
-  year: number;
+  yearMin: number;
+  yearMax: number;
   maxPrice: number;
   craigslistSubdomain: string;
   rowIsUsed: boolean;
   fuel: FuelType;
   primaryBodyType: CarType;
-  estimatedListPrice: number;
-  listingMileage: number | null;
-  finderMaxMileageCap: number;
+  estimatedPriceMin: number;
+  estimatedPriceMax: number;
 };
 
 const CAR_TYPE_LABEL: Partial<Record<CarType, string>> = {
@@ -406,11 +448,9 @@ function peerSearchQueryLine(opts: PeerSearchOpts): string {
   const bodyWord = CAR_TYPE_LABEL[opts.primaryBodyType] ?? "";
   const fuelWord =
     opts.fuel === "hybrid" ? "hybrid" : opts.fuel === "electric" ? "electric" : "";
-  const mileWord =
-    opts.rowIsUsed && opts.listingMileage != null && opts.listingMileage > 0
-      ? `${Math.round(opts.listingMileage / 1000)}k mi`
-      : "";
-  return [String(opts.year), opts.make, opts.model, fuelWord, bodyWord, mileWord]
+  const yearWord =
+    opts.yearMin === opts.yearMax ? String(opts.yearMin) : `${opts.yearMin}-${opts.yearMax}`;
+  return [yearWord, opts.make, opts.model, fuelWord, bodyWord]
     .filter(Boolean)
     .join(" ")
     .replace(/\s+/g, " ")
@@ -423,7 +463,8 @@ export function buildPeerMarketplaceSingleLink(
 ): PeerMarketplaceLink {
   const maxPrice = Math.max(5000, Math.round(opts.maxPrice / 500) * 500);
   const { min: minBand, max: maxBand } = listingPriceSearchBand(
-    opts.estimatedListPrice,
+    opts.estimatedPriceMin,
+    opts.estimatedPriceMax,
     opts.maxPrice,
   );
   const minPrice = Math.max(peerBaitFilterMinPrice(maxPrice), minBand);
@@ -433,8 +474,10 @@ export function buildPeerMarketplaceSingleLink(
 
   if (which === "craigslist") {
     const clParams = new URLSearchParams();
-    clParams.set("query", q);
-    clParams.set("min_price", String(Math.min(minPrice, maxP - 500)));
+    clParams.set("query", [opts.make,opts.model].join(" "));
+    clParams.set("min_auto_year", String(opts.yearMin));
+    clParams.set("max_auto_year", String(opts.yearMax));
+    clParams.set("min_price", String(Math.max(0, Math.min(minPrice, maxP))));
     clParams.set("max_price", String(maxP));
     return {
       id: "craigslist",

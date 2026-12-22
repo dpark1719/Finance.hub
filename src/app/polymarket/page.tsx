@@ -244,7 +244,7 @@ export default function PolymarketPage() {
     <main className="mx-auto min-h-screen min-w-0 max-w-5xl px-4 py-10 sm:px-6">
       <header className="mb-10 border-b border-slate-200 dark:border-zinc-800 pb-8">
         <p className="max-w-2xl font-mono text-xs uppercase tracking-widest text-slate-500 dark:text-zinc-500">
-          finance.hub · Real-time probabilities
+          finance.hub · Market probabilities
         </p>
         <h1
           className="mt-2 max-w-2xl text-3xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-4xl"

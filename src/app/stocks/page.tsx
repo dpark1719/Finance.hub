@@ -2,6 +2,9 @@
 
 import type { LetterGrade, StockReport } from "@/types/report";
 import { WatchlistsPanel } from "@/components/WatchlistsPanel";
+import { FearGreedWidget } from "@/components/FearGreedWidget";
+import { GradeHistoryPanel } from "@/components/GradeHistoryPanel";
+import { CompanyAboutCard } from "@/components/CompanyAboutCard";
 import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
 import {
   KOSPI_200_INDEX_CONFIG,
@@ -10,11 +13,10 @@ import {
   type StocksIndexTab,
 } from "@/lib/stocks-index-config";
 import dynamic from "next/dynamic";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const StockPriceChart = dynamic(
-  () =>
-    import("@/components/StockPriceChart").then((m) => m.StockPriceChart),
+  () => import("@/components/StockPriceChart").then((m) => m.StockPriceChart),
   {
     ssr: false,
     loading: () => (
@@ -30,7 +32,7 @@ const IndexHeatmap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="mt-10 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100/90 dark:bg-zinc-950/40 p-12 text-center text-sm text-slate-500 dark:text-zinc-500">
+      <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100/90 dark:bg-zinc-950/40 p-12 text-center text-sm text-slate-500 dark:text-zinc-500">
         Loading heatmap…
       </div>
     ),
@@ -39,7 +41,9 @@ const IndexHeatmap = dynamic(
 
 const IndexTopUpsidePanel = dynamic(
   () =>
-    import("@/components/Sp500TopUpsidePanel").then((m) => m.IndexTopUpsidePanel),
+    import("@/components/Sp500TopUpsidePanel").then(
+      (m) => m.IndexTopUpsidePanel,
+    ),
   {
     ssr: false,
     loading: () => (
@@ -68,37 +72,56 @@ export default function Home() {
   const [report, setReport] = useState<StockReport | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [watchAddRequest, setWatchAddRequest] = useState(0);
+  const [leadersOpen, setLeadersOpen] = useState(true);
+  const [heatmapOpen, setHeatmapOpen] = useState(true);
   const [indexTab, setIndexTab] = useState<StocksIndexTab>("sp500");
 
-  const indexConfig = indexTab === "sp500" ? SP500_INDEX_CONFIG : KOSPI_200_INDEX_CONFIG;
+  const indexConfig =
+    indexTab === "sp500" ? SP500_INDEX_CONFIG : KOSPI_200_INDEX_CONFIG;
 
-  const run = useCallback(async (symbolOverride?: string) => {
-    const symbol = (symbolOverride ?? q).trim();
-    if (!symbol) return;
-    setLoading(true);
-    setErr(null);
-    try {
-      const res = await fetch(`/api/report?symbol=${encodeURIComponent(symbol)}`);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setReport(null);
-        const base =
-          typeof data.error === "string" ? data.error : "Request failed";
-        const hint =
-          typeof (data as { hint?: string }).hint === "string"
-            ? (data as { hint: string }).hint
-            : "";
-        setErr(hint ? `${base}\n\n${hint}` : base);
-        return;
-      }
-      setReport(data as StockReport);
-    } catch {
+  const latestRequest = useRef(0);
+  const [resolvedQuery, setResolvedQuery] = useState("");
+  const resultRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (report || err) resultRef.current?.scrollIntoView({ block: "start" });
+  }, [report, err]);
+  const run = useCallback(
+    async (symbolOverride?: string) => {
+      const symbol = (symbolOverride ?? q).trim();
+      if (!symbol) return;
+      const ticket = ++latestRequest.current;
       setReport(null);
-      setErr("Network error");
-    } finally {
-      setLoading(false);
-    }
-  }, [q]);
+      setLoading(true);
+      setErr(null);
+      try {
+        const res = await fetch(
+          `/api/report?symbol=${encodeURIComponent(symbol)}`,
+        );
+        const data = await res.json().catch(() => ({}));
+        if (ticket !== latestRequest.current) return;
+        if (!res.ok) {
+          setReport(null);
+          const base =
+            typeof data.error === "string" ? data.error : "Request failed";
+          const hint =
+            typeof (data as { hint?: string }).hint === "string"
+              ? (data as { hint: string }).hint
+              : "";
+          setErr(hint ? `${base}\n\n${hint}` : base);
+          return;
+        }
+        setResolvedQuery(symbol);
+        setReport(data as StockReport);
+      } catch {
+        if (ticket !== latestRequest.current) return;
+        setReport(null);
+        setErr("Network error");
+      } finally {
+        if (ticket === latestRequest.current) setLoading(false);
+      }
+    },
+    [q],
+  );
 
   const onHeatmapSymbol = useCallback(
     (sym: string) => {
@@ -116,19 +139,12 @@ export default function Home() {
     [run],
   );
 
-  /** Symbol to add via Watchlist +: search box if non-empty, else last resolved report ticker. */
-  const watchTicker = useMemo(() => {
-    const qq = q.trim();
-    if (qq) return qq;
-    if (report?.symbol?.trim()) return report.symbol.trim();
-    return "";
-  }, [q, report?.symbol]);
-
+  const watchTicker = report && resolvedQuery === q.trim() ? report.symbol : "";
   return (
-    <main className="mx-auto min-h-screen min-w-0 max-w-7xl px-4 py-10 sm:px-6">
-      <header className="mb-10 border-b border-slate-200 dark:border-zinc-800 pb-8">
+    <main className="mx-auto min-h-screen min-w-0 max-w-7xl px-4 py-6 sm:px-6">
+      <header className="mb-4 border-b border-slate-200 dark:border-zinc-800 pb-4">
         <div
-          className="mb-6 flex flex-wrap gap-2"
+          className="mb-4 flex flex-wrap gap-2"
           role="tablist"
           aria-label="Index market"
         >
@@ -150,7 +166,7 @@ export default function Home() {
           ))}
         </div>
 
-        <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 xl:gap-10">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-center">
           <div className="min-w-0">
             <p className="font-mono text-xs uppercase tracking-widest text-slate-500 dark:text-zinc-500">
               finance.hub · Stocks
@@ -159,21 +175,11 @@ export default function Home() {
               className="mt-2 text-3xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-4xl"
               style={{ fontFamily: "var(--font-dm-sans), system-ui" }}
             >
-              Ten metrics, one page
+              A full report card, one page
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-              P/E, consensus upside, PEG, leverage, free cash flow, ROE, RSI, beta,
-              CNN Fear &amp; Greed, and dividend payout — graded for quick context.
-              Type a ticker (<span className="font-mono">AAPL</span>,{" "}
-              <span className="font-mono">brk.b</span>) or an{" "}
-              <span className="text-slate-700 dark:text-zinc-300">S&amp;P 500</span> or{" "}
-              <span className="text-slate-700 dark:text-zinc-300">KOSPI</span> names
-              (<span className="font-mono">apple</span>,{" "}
-              <span className="font-mono">samsung electronics</span>,{" "}
-              <span className="font-mono">삼성전자</span>,{" "}
-              <span className="font-mono">005930.KS</span>). Other names use
-              Finnhub search, with Yahoo fallbacks when the free tier blocks an exchange.
-              Not investment advice; data depends on coverage and delays.
+              Enter a ticker or company such as AAPL or 삼성전자. See
+              fundamentals, risk and how much evidence supports each grade.
             </p>
 
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -193,50 +199,87 @@ export default function Home() {
               >
                 {loading ? "Loading…" : "Run report"}
               </button>
-              <button
-                type="button"
-                onClick={() => setWatchAddRequest((n) => n + 1)}
-                disabled={!watchTicker}
-                title="Adds the current ticker (search box, or last report below) to your active watchlist when signed in"
-                className="touch-manipulation shrink-0 rounded-lg border border-slate-300 dark:border-zinc-600 bg-slate-100 dark:bg-zinc-800 px-4 py-3 text-sm font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Watchlist +
-              </button>
+              {showWatchlistColumn && (
+                <button
+                  type="button"
+                  onClick={() => setWatchAddRequest((n) => n + 1)}
+                  disabled={!watchTicker}
+                  title="Adds the current ticker (search box, or last report below) to your active watchlist when signed in"
+                  className="touch-manipulation shrink-0 rounded-lg border border-slate-300 dark:border-zinc-600 bg-slate-100 dark:bg-zinc-800 px-4 py-3 text-sm font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Watchlist +
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="mt-8 min-w-0 lg:mt-0">
-            <IndexTopUpsidePanel
-              key={indexTab}
-              apiPath={indexConfig.upside.apiPath}
-              ariaLabel={indexConfig.upside.ariaLabel}
-              sessionKind={indexConfig.upside.sessionKind}
-              onSelectSymbol={onHeatmapSymbol}
-              selectedSymbol={report?.symbol ?? null}
-            />
+          <div className="min-w-0">
+            <FearGreedWidget />
           </div>
         </div>
       </header>
 
+      <div className="mb-10 min-w-0 space-y-6" aria-label="Market overview">
+        <section className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-[var(--card)] p-3 dark:border-zinc-800 sm:p-4" aria-label="Market heatmap">
+          {!heatmapOpen && <button type="button" className="block w-full rounded-lg border border-slate-300 p-3 text-left text-sm font-medium hover:border-blue-500 dark:border-zinc-700" aria-expanded={false} onClick={() => setHeatmapOpen(true)}>Show {indexTab === "sp500" ? "S&P 500" : "KOSPI 200"} price heatmap</button>}
+          {heatmapOpen && (
+            <IndexHeatmap
+              key={indexTab}
+              apiPath={indexConfig.heatmap.apiPath}
+              title={indexConfig.heatmap.title}
+              description={indexConfig.heatmap.description}
+              onSelectSymbol={onHeatmapSymbol}
+              onCollapse={() => setHeatmapOpen(false)}
+            />
+          )}
+        </section>
+        <section className="min-w-0 space-y-3" aria-label="Analyst consensus">
+            <button
+              type="button"
+              className="block w-full rounded-lg border border-slate-300 p-3 text-left text-sm font-medium hover:border-blue-500 dark:border-zinc-700"
+              aria-expanded={leadersOpen}
+              onClick={() => setLeadersOpen((open) => !open)}
+            >
+              {leadersOpen ? "Hide" : "Show"}{" "}
+              {indexTab === "sp500" ? "S&P 500" : "KOSPI 200"} analyst target
+              rankings
+            </button>
+            {leadersOpen && (
+              <p className="text-xs">
+                The first scan can take about a minute. Analyst targets can be
+                stale or affected by stock splits. Verify large gaps at the
+                source.
+              </p>
+            )}
+            {leadersOpen && (
+              <IndexTopUpsidePanel
+                key={indexTab}
+                apiPath={indexConfig.upside.apiPath}
+                ariaLabel={indexConfig.upside.ariaLabel}
+                sessionKind={indexConfig.upside.sessionKind}
+                onSelectSymbol={onHeatmapSymbol}
+                selectedSymbol={report?.symbol ?? null}
+              />
+            )}
+        </section>
+      </div>
+
       <div
         className={
-          showWatchlistColumn ? "grid gap-8 lg:grid-cols-2 lg:items-start" : undefined
+          showWatchlistColumn
+            ? "grid gap-8 lg:grid-cols-2 lg:items-start"
+            : undefined
         }
       >
         <div
           className={`min-w-0 space-y-6 ${showWatchlistColumn ? "order-2 lg:order-1" : ""}`}
         >
-          <IndexHeatmap
-            key={indexTab}
-            apiPath={indexConfig.heatmap.apiPath}
-            title={indexConfig.heatmap.title}
-            description={indexConfig.heatmap.description}
-            onSelectSymbol={onHeatmapSymbol}
-          />
-
+          <div ref={resultRef} className="scroll-mt-24" aria-live="polite">
+            {loading && "Building report…"}
+          </div>
           {err && (
             <div
-              className="whitespace-pre-line rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
+              className="whitespace-pre-line rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300"
               role="alert"
             >
               {err}
@@ -257,7 +300,9 @@ export default function Home() {
                       {report.currency ? ` · ${report.currency}` : ""}
                     </p>
                     {report.resolutionNote && (
-                      <p className="mt-2 break-words text-sm text-blue-300/90">{report.resolutionNote}</p>
+                      <p className="mt-2 break-words text-sm text-blue-300/90">
+                        {report.resolutionNote}
+                      </p>
                     )}
                   </div>
                   <div className="shrink-0 text-left sm:text-right">
@@ -276,12 +321,108 @@ export default function Home() {
                 </div>
               </div>
 
+              <CompanyAboutCard
+                description={report.description}
+                industry={report.industry}
+                website={report.website}
+                fullTimeEmployees={report.fullTimeEmployees}
+                recentNews={report.recentNews}
+              />
+
+              <p className="text-sm text-slate-600 dark:text-zinc-400">
+                {report.peerMetrics
+                  ? report.peerMetrics +
+                    " peer comparisons · S&P 500 sample from " +
+                    report.peerDate?.slice(0, 10)
+                  : "Fixed grading thresholds · no qualifying sector sample"}
+                {" · "}
+                {report.metrics.filter((m) => m.value !== "—").length} of{" "}
+                {report.metrics.length} values available.
+              </p>
+              {!report.composite && (
+                <p className="rounded-lg border p-4 text-sm">
+                  Insufficient evidence for a composite. We require at least six
+                  eligible metrics across three pillars. See individual metrics
+                  below.
+                </p>
+              )}
+              {report.composite && (
+                <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)] p-5 sm:p-6">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">
+                        Composite score
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
+                        {Object.values(report.composite.pillars).reduce(
+                          (count, p) => count + p.metricCount,
+                          0,
+                        )}{" "}
+                        of 13 possible inputs scored. Available pillars have
+                        equal weight. Analyst targets, technical signals and
+                        sentiment are excluded. A ≥85 · B ≥70 · C ≥55 · D ≥40 ·
+                        F below 40.
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-lg border px-4 py-2 font-mono text-2xl font-semibold ${gradeStyles[report.composite.grade]}`}
+                    >
+                      {report.composite.grade}
+                      <span className="ml-2 text-sm font-normal opacity-70">
+                        {report.composite.score}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {(
+                      Object.entries(report.composite.pillars) as [
+                        string,
+                        {
+                          label: string;
+                          score: number | null;
+                          metricCount: number;
+                        },
+                      ][]
+                    ).map(([key, p]) => (
+                      <div
+                        key={key}
+                        className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50/80 dark:bg-zinc-950/40 px-3 py-2"
+                      >
+                        <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
+                          {p.label} · {p.metricCount}
+                        </p>
+                        <p className="mt-0.5 font-mono text-lg text-slate-800 dark:text-zinc-100">
+                          {p.score == null ? "—" : Math.round(p.score)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <GradeHistoryPanel
+                symbol={report.symbol}
+                signedIn={showWatchlistColumn}
+              />
+
               <StockPriceChart symbol={report.symbol} />
+
+              {report.dataSource && report.dataSource.yahooFields > 0 && (
+                <p
+                  className="inline-flex w-fit items-center gap-1.5 rounded-full border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-1 text-xs text-slate-600 dark:text-zinc-400"
+                  title="Some fields came from Yahoo Finance because Finnhub's free tier blocked or rate-limited that field (403/429)."
+                >
+                  {report.dataSource.totalFields -
+                    report.dataSource.yahooFields}
+                  /{report.dataSource.totalFields} fields from primary source
+                  (Finnhub)
+                </p>
+              )}
 
               {report.warnings.length > 0 && (
                 <ul className="list-outside space-y-1.5 rounded-lg border border-amber-500/25 bg-amber-500/5 py-3 pl-6 pr-4 text-sm text-amber-100/90 sm:list-inside sm:space-y-0 sm:px-4 sm:pl-4">
                   {report.warnings.map((w) => (
-                    <li key={w}>{w}</li>
+                    <li key={w.code + w.message}>{w.message}</li>
                   ))}
                 </ul>
               )}
@@ -294,7 +435,9 @@ export default function Home() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <h3 className="text-base font-semibold text-slate-900 dark:text-white">{m.title}</h3>
+                        <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                          {m.title}
+                        </h3>
                         <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-zinc-500">
                           {m.subtitle}
                         </p>
@@ -307,22 +450,28 @@ export default function Home() {
                     </div>
                     <p
                       className="mt-4 font-mono text-2xl font-medium tabular-nums text-slate-800 dark:text-zinc-100"
-                      style={{ fontFamily: "var(--font-plex-mono), ui-monospace" }}
+                      style={{
+                        fontFamily: "var(--font-plex-mono), ui-monospace",
+                      }}
                     >
                       {m.value}
                     </p>
-                    <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">{m.detail}</p>
+                    <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
+                      {m.detail}
+                    </p>
                   </article>
                 ))}
               </div>
             </div>
           )}
 
+
+
           <footer className="mt-16 border-t border-slate-200 dark:border-zinc-800 pt-8 text-xs text-slate-600 dark:text-zinc-600">
             <p>
-              Grades are heuristic summaries for education — not a recommendation.
-              Verify figures in filings. Fear &amp; Greed from CNN when reachable;
-              Finnhub and Yahoo Finance (chart + some 403 fallbacks) power prices and
+              Grades are heuristic summaries for education — not a
+              recommendation. Verify figures in filings. Finnhub and Yahoo
+              Finance (chart + some 403 fallbacks) power prices and
               fundamentals.
             </p>
           </footer>

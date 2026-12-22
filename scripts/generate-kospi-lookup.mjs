@@ -225,7 +225,6 @@ ${kospi200GicsEntries}
 };
 
 const KOSPI_CODE_SET = new Set(KOSPI_CODES);
-const KOSPI_200_SET = new Set(KOSPI_200_TICKERS);
 
 export function normalizeKospiQuery(raw: string): string {
   return raw

@@ -25,7 +25,9 @@ export const CAR_TYPES: { value: CarType; label: string }[] = [
   { value: "ev", label: "Electric (EV)" },
 ];
 
-export const CARS: CarModel[] = [
+import { CAR_FUEL_ECONOMY } from "./car-fuel-economy.generated";
+
+const RAW_CARS: CarModel[] = [
   // ── Sedan ──
   { id: "civic", make: "Honda", model: "Civic", types: ["sedan"], fuel: "gas", msrp: 24950, mpg: 36, maintenanceTier: "low", insuranceTier: "low", years: [2016, 2026] },
   { id: "corolla", make: "Toyota", model: "Corolla", types: ["sedan"], fuel: "gas", msrp: 23500, mpg: 35, maintenanceTier: "low", insuranceTier: "low", years: [2014, 2026] },
@@ -91,6 +93,8 @@ export const CARS: CarModel[] = [
   { id: "is", make: "Lexus", model: "IS", types: ["luxury", "sedan", "sports"], fuel: "gas", msrp: 41560, mpg: 26, maintenanceTier: "medium", insuranceTier: "medium", years: [2016, 2026] },
   { id: "es", make: "Lexus", model: "ES", types: ["luxury", "sedan"], fuel: "gas", msrp: 43590, mpg: 30, maintenanceTier: "medium", insuranceTier: "medium", years: [2016, 2026] },
   { id: "rx", make: "Lexus", model: "RX", types: ["luxury", "suv"], fuel: "gas", msrp: 50920, mpg: 25, maintenanceTier: "medium", insuranceTier: "medium", years: [2016, 2026] },
+  { id: "lexus-es-300h", make: "Lexus", model: "ES 300h", types: ["luxury", "sedan"], fuel: "hybrid", msrp: 46660, mpg: 44, maintenanceTier: "medium", insuranceTier: "medium", years: [2016, 2026] },
+  { id: "lexus-rx-450h", make: "Lexus", model: "RX 450h", types: ["luxury", "suv"], fuel: "hybrid", msrp: 54750, mpg: 36, maintenanceTier: "medium", insuranceTier: "medium", years: [2016, 2026] },
   { id: "x3", make: "BMW", model: "X3", types: ["luxury", "suv"], fuel: "gas", msrp: 49600, mpg: 27, maintenanceTier: "high", insuranceTier: "high", years: [2018, 2026] },
   { id: "q5", make: "Audi", model: "Q5", types: ["luxury", "suv"], fuel: "gas", msrp: 47200, mpg: 27, maintenanceTier: "high", insuranceTier: "high", years: [2018, 2026] },
   { id: "glc", make: "Mercedes-Benz", model: "GLC", types: ["luxury", "suv"], fuel: "gas", msrp: 50000, mpg: 27, maintenanceTier: "high", insuranceTier: "high", years: [2018, 2026] },
@@ -103,6 +107,7 @@ export const CARS: CarModel[] = [
   { id: "5series", make: "BMW", model: "5 Series", types: ["luxury", "sedan"], fuel: "gas", msrp: 58900, mpg: 28, maintenanceTier: "high", insuranceTier: "high", years: [2017, 2026] },
   { id: "eclass", make: "Mercedes-Benz", model: "E-Class", types: ["luxury", "sedan"], fuel: "gas", msrp: 58950, mpg: 27, maintenanceTier: "high", insuranceTier: "high", years: [2017, 2026] },
   { id: "nx", make: "Lexus", model: "NX", types: ["luxury", "suv"], fuel: "gas", msrp: 42125, mpg: 33, maintenanceTier: "medium", insuranceTier: "medium", years: [2018, 2026] },
+  { id: "lexus-nx-350h", make: "Lexus", model: "NX 350h", types: ["luxury", "suv"], fuel: "hybrid", msrp: 41660, mpg: 39, maintenanceTier: "medium", insuranceTier: "medium", years: [2022, 2026] },
   { id: "x5", make: "BMW", model: "X5", types: ["luxury", "suv"], fuel: "gas", msrp: 65200, mpg: 23, maintenanceTier: "high", insuranceTier: "high", years: [2016, 2026] },
   { id: "gle", make: "Mercedes-Benz", model: "GLE", types: ["luxury", "suv"], fuel: "gas", msrp: 62150, mpg: 23, maintenanceTier: "high", insuranceTier: "high", years: [2016, 2026] },
   { id: "q7", make: "Audi", model: "Q7", types: ["luxury", "suv"], fuel: "gas", msrp: 60200, mpg: 22, maintenanceTier: "high", insuranceTier: "high", years: [2017, 2026] },
@@ -145,6 +150,12 @@ export const CARS: CarModel[] = [
   { id: "blazer-ev", make: "Chevrolet", model: "Blazer EV", types: ["ev", "suv"], fuel: "electric", msrp: 45995, mpg: 98, maintenanceTier: "medium", insuranceTier: "medium", years: [2024, 2026] },
 ];
 
+/** RAW_CARS with `mpg` overridden by real FuelEconomy.gov data where a confident match exists. */
+export const CARS: CarModel[] = RAW_CARS.map((c) => ({
+  ...c,
+  mpg: CAR_FUEL_ECONOMY[c.id] ?? c.mpg,
+}));
+
 /* ── Depreciation ────────────────────────────────────────────── */
 
 const DEPRECIATION_CURVE: Record<number, number> = {
@@ -161,18 +172,36 @@ const DEPRECIATION_CURVE: Record<number, number> = {
   10: 0.22,
 };
 
-const AVG_MILES_PER_YEAR = 12000;
+/**
+ * Directional multipliers on the base curve's value-loss, by primary segment.
+ * Source: iSeeCars annual depreciation studies (aggregate 5-year value retention by
+ * segment) — the only free, published source found; no free per-model residual-value
+ * API exists (Black Book / ALG / KBB are paid). Trucks/SUVs hold value better than the
+ * base curve assumes; luxury and sports depreciate faster; EVs faster still (tech +
+ * incentive erosion, per iSeeCars/Recurrent EV depreciation coverage).
+ */
+const SEGMENT_DEPRECIATION_MULTIPLIERS: Record<CarType, number> = {
+  truck: 0.87,
+  suv: 0.90,
+  sedan: 1.0,
+  hatchback: 1.0,
+  luxury: 1.25,
+  sports: 1.20,
+  minivan: 0.95,
+  ev: 1.10,
+};
 
-export function usedCarPrice(msrp: number, ageYears: number, mileage?: number): number {
+function segmentDepreciationMultiplier(car: CarModel): number {
+  const primary = car.types[0] ?? "sedan";
+  return SEGMENT_DEPRECIATION_MULTIPLIERS[primary] ?? 1.0;
+}
+
+export function usedCarPrice(car: CarModel, ageYears: number): number {
   const clampedAge = Math.max(0, Math.min(10, Math.round(ageYears)));
-  const factor = DEPRECIATION_CURVE[clampedAge] ?? 0.20;
-  let price = msrp * factor;
-  if (mileage !== undefined) {
-    const expectedMiles = ageYears * AVG_MILES_PER_YEAR;
-    const mileageDiff = mileage - expectedMiles;
-    const mileageAdjust = (mileageDiff / 10000) * -0.02;
-    price *= Math.max(0.5, 1 + mileageAdjust);
-  }
+  const baseFactor = DEPRECIATION_CURVE[clampedAge] ?? 0.20;
+  const baseLoss = 1 - baseFactor;
+  const adjustedFactor = Math.max(0.12, 1 - baseLoss * segmentDepreciationMultiplier(car));
+  const price = car.msrp * adjustedFactor;
   return Math.round(Math.max(2000, price));
 }
 
@@ -190,6 +219,7 @@ export interface OwnershipCosts {
   insurance: number;
   gas: number;
   maintenance: number;
+  depreciation: number;
   total: number;
 }
 
@@ -201,6 +231,13 @@ export function loanPayment(principal: number, annualRate: number, termMonths: n
   return (principal * (r * (1 + r) ** termMonths)) / ((1 + r) ** termMonths - 1);
 }
 
+/** Out-of-warranty repair frequency rises with age; ramp 1.0x (0–3yr) to 1.6x (8yr+). */
+function maintenanceAgeMultiplier(ageYears: number): number {
+  if (ageYears <= 3) return 1.0;
+  if (ageYears >= 8) return 1.6;
+  return 1.0 + ((ageYears - 3) / 5) * 0.6;
+}
+
 export function estimateOwnership(
   carPrice: number,
   downPayment: number,
@@ -208,31 +245,90 @@ export function estimateOwnership(
   termMonths: number,
   car: CarModel,
   isUsed: boolean,
+  ageYears = 0,
 ): OwnershipCosts {
   const loanAmt = Math.max(0, carPrice - downPayment);
   const monthlyPayment = loanPayment(loanAmt, annualRate, termMonths);
 
   const insuranceBase = INSURANCE_BASE[car.insuranceTier];
-  const insurance = Math.round(insuranceBase * (carPrice / 30000));
+  const insurance = Math.round(insuranceBase * (0.4 + 0.6 * carPrice / 30000));
 
   let gas: number;
   if (car.types.includes("ev")) {
-    gas = Math.round((AVG_MONTHLY_MILES / 100) * EV_KWH_PER_100MI * ELECTRICITY_PER_KWH);
+    const kwhPer100mi = car.mpg > 0 ? (33.7 / car.mpg) * 100 : EV_KWH_PER_100MI;
+    gas = Math.round((AVG_MONTHLY_MILES / 100) * kwhPer100mi * ELECTRICITY_PER_KWH);
   } else {
     gas = car.mpg > 0 ? Math.round((AVG_MONTHLY_MILES / car.mpg) * GAS_PRICE_PER_GALLON) : 150;
   }
 
   const maintPct = MAINTENANCE_PCT[car.maintenanceTier];
-  const ageMultiplier = isUsed ? 1.3 : 1.0;
-  const maintenance = Math.round((carPrice * maintPct * ageMultiplier) / 12);
+  const maintenance = Math.round((carPrice * maintPct * maintenanceAgeMultiplier(ageYears)) / 12);
+
+  const nextYearValue = usedCarPrice(car, ageYears + 1);
+  const depreciation = Math.max(0, Math.round((carPrice - nextYearValue) / 12));
 
   return {
     monthlyPayment: Math.round(monthlyPayment),
     insurance,
     gas,
     maintenance,
+    depreciation,
+    // Cash budget includes principal. Depreciation is shown separately.
     total: Math.round(monthlyPayment) + insurance + gas + maintenance,
   };
+}
+
+/* ── Upfront costs (sales tax, title/registration) ───────────────── */
+
+/**
+ * Rough state-level average combined sales tax rate by ZIP3 prefix, covering the same
+ * metro regions already mapped in car-marketplace-links.ts. Approximate — real answers
+ * need per-municipality rates, out of scope for this estimate. National average used
+ * as fallback for ZIPs outside these regions.
+ */
+const SALES_TAX_BY_ZIP_PREFIX: Record<string, number> = {
+  // California (LA, SF Bay, San Diego)
+  "900": 0.0975, "901": 0.0975, "902": 0.0975, "903": 0.0975, "904": 0.0975,
+  "905": 0.0975, "906": 0.0975, "907": 0.0975, "908": 0.0975, "910": 0.0975,
+  "911": 0.0975, "912": 0.0975, "913": 0.0975, "914": 0.0975, "915": 0.0975,
+  "916": 0.0975, "917": 0.0975, "918": 0.0975, "919": 0.0975,
+  "920": 0.0775, "921": 0.0775,
+  "941": 0.0925, "942": 0.0925, "943": 0.0925, "944": 0.0925, "945": 0.0925,
+  "946": 0.0925, "947": 0.0925, "948": 0.0925, "949": 0.0925,
+  // New York
+  "100": 0.08875, "101": 0.08875, "102": 0.08875, "103": 0.08875, "104": 0.08875,
+  "105": 0.08875, "106": 0.08875, "107": 0.08875, "108": 0.08875, "109": 0.08875,
+  "110": 0.08875, "111": 0.08875, "112": 0.08875, "113": 0.08875, "114": 0.08875,
+  // Illinois (Chicago)
+  "606": 0.1025, "607": 0.1025, "608": 0.1025,
+  // Texas (Dallas, Houston)
+  "752": 0.0825, "753": 0.0825, "770": 0.0825, "771": 0.0825, "772": 0.0825,
+  // Washington (Seattle)
+  "980": 0.101, "981": 0.101, "982": 0.101,
+  // Massachusetts (Boston) — no local add-on
+  "021": 0.0625, "022": 0.0625, "023": 0.0625, "024": 0.0625,
+  // Arizona (Phoenix)
+  "850": 0.086, "851": 0.086, "852": 0.086, "853": 0.086,
+  // Florida (Miami)
+  "331": 0.07, "332": 0.07, "333": 0.07,
+};
+const NATIONAL_AVG_SALES_TAX = 0.0715;
+const TITLE_REGISTRATION_FLAT_FEE = 150;
+
+export interface UpfrontCosts {
+  salesTax: number;
+  titleRegistration: number;
+  total: number;
+}
+
+export function estimateSalesTaxRate(zip: string): number {
+  const prefix = (zip || "").replace(/\D/g, "").slice(0, 3);
+  return SALES_TAX_BY_ZIP_PREFIX[prefix] ?? NATIONAL_AVG_SALES_TAX;
+}
+
+export function estimateUpfrontCosts(carPrice: number, zip: string): UpfrontCosts {
+  const salesTax = Math.round(carPrice * estimateSalesTaxRate(zip));
+  return { salesTax, titleRegistration: TITLE_REGISTRATION_FLAT_FEE, total: salesTax + TITLE_REGISTRATION_FLAT_FEE };
 }
 
 /* ── Tier calculation ────────────────────────────────────────── */

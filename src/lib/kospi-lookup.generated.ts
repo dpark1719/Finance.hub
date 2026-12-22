@@ -3323,7 +3323,6 @@ export const KOSPI_200_GICS: Record<string, { sector: string; industry: string }
 };
 
 const KOSPI_CODE_SET = new Set(KOSPI_CODES);
-const KOSPI_200_SET = new Set(KOSPI_200_TICKERS);
 
 export function normalizeKospiQuery(raw: string): string {
   return raw

@@ -167,31 +167,31 @@ const sections: Section[] = [
   {
     href: "/stocks",
     title: "Stocks",
-    description: "Stock report cards with 10 graded metrics",
+    description: "Compare fundamentals, risk and evidence behind each rating",
     icon: icons.chart,
   },
   {
     href: "/lifestyle",
     title: "Lifestyle Calculator",
-    description: "See what you can afford in 30+ US cities",
+    description: "Compare monthly budgets, taxes and rent across 1,300+ cities",
     icon: icons.building,
   },
   {
     href: "/fx",
     title: "Currency Exchange",
-    description: "Live FX rates and converter for USD/JPY, USD/KRW, KRW/JPY",
+    description: "Daily exchange rates, conversion and a tested monthly outlook",
     icon: icons.exchange,
   },
   {
     href: "/rates",
     title: "Interest Rates",
-    description: "US Fed, BOJ, and BOK policy rates with history",
+    description: "US rates, Japan and Korea proxies, and yield history",
     icon: icons.percent,
   },
   {
     href: "/savings",
     title: "Savings Accounts",
-    description: "Best high-yield savings accounts ranked by APY",
+    description: "Dated sample of savings rates and fees",
     icon: icons.piggy,
   },
   {
@@ -202,20 +202,20 @@ const sections: Section[] = [
   },
   {
     href: "/flows",
-    title: "Capital Flows",
-    description: "Track money flowing into gold, oil, crypto, and more",
+    title: "Asset Classes",
+    description: "Compare price returns across commodities, indices and more",
     icon: icons.trending,
   },
   {
     href: "/polymarket",
-    title: "Real-time probabilities",
-    description: "Top Polymarket markets by volume with live Yes/No implied odds",
+    title: "Market probabilities",
+    description: "Top Polymarket markets by volume with implied odds",
     icon: icons.probability,
   },
   {
     href: "/calculators",
     title: "Calculators",
-    description: "Compound interest, mortgage, FIRE, and debt payoff",
+    description: "Car inventory, loans, compound growth, FIRE and debt payoff",
     icon: icons.calculator,
   },
 ];

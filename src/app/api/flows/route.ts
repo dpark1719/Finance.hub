@@ -11,7 +11,10 @@ type Asset = {
   change1m: number;
   changeYtd: number;
   marketCap: string;
-  flowDirection: "inflow" | "outflow" | "neutral";
+  // Derived from price momentum (1-month change), not actual fund-flow data — no free
+  // real fund-flow data source was identified during review, so this is honestly named
+  // for what it is rather than implying inflow/outflow tracking we don't have.
+  momentumDirection: "inflow" | "outflow" | "neutral";
 };
 
 const ASSET_DEFS: { id: string; name: string; symbol: string; category: string }[] = [
@@ -83,20 +86,11 @@ const ASSET_DEFS: { id: string; name: string; symbol: string; category: string }
   { id: "inr", name: "Indian Rupee (INR)", symbol: "INR=X", category: "Currency" },
 ];
 
-const MARKET_CAPS: Record<string, string> = {
-  gold: "$18.5T", silver: "$1.6T", platinum: "$240B", palladium: "$28B", copper: "$320B",
-  aluminum: "$180B", zinc: "$45B", nickel: "$35B",
-  oil: "$2.3T", brent: "$2.1T", natgas: "$430B", wheat: "$50B", corn: "$90B",
-  soybeans: "$55B", coffee: "$45B", sugar: "$40B", cotton: "$30B", lumber: "$15B",
-  sp500: "$52T", nasdaq: "$28T", djia: "$15T", russell: "$3.1T", nikkei: "$6.2T",
-  ftse: "$3.0T", kospi: "$1.8T", dax: "$2.5T", hangseng: "$4.5T", shanghai: "$7.0T",
-};
-
 const cache = { ts: 0, data: null as Asset[] | null };
 const CACHE_TTL = 5 * 60 * 1000;
 
-function formatMarketCap(rawCap: number | undefined, id: string): string {
-  if (MARKET_CAPS[id]) return MARKET_CAPS[id];
+function formatMarketCap(rawCap: number | undefined): string {
+
   if (!rawCap || rawCap <= 0) return "—";
   if (rawCap >= 1e12) return `$${(rawCap / 1e12).toFixed(1)}T`;
   if (rawCap >= 1e9) return `$${(rawCap / 1e9).toFixed(0)}B`;
@@ -117,10 +111,12 @@ async function fetchYahooQuotes(symbols: string[]): Promise<Map<string, Record<s
     const batch = symbols.slice(i, i + batchSize);
     const promises = batch.map(async (sym) => {
       try {
-        const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=3mo&interval=1d`;
+        // range must cover back to Jan 1 for changeYtd below — 3mo silently truncated
+        // it to a 3-month change for most of the year.
+        const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=2y&interval=1d`;
         const res = await fetch(url, {
           headers: { "User-Agent": "Mozilla/5.0 (compatible)" },
-          cache: "no-store",
+          cache: "no-store", signal:AbortSignal.timeout(7000),
         });
         if (!res.ok) return;
         const json = await res.json();
@@ -132,22 +128,16 @@ async function fetchYahooQuotes(symbols: string[]): Promise<Map<string, Record<s
         const price = meta.regularMarketPrice ?? closes[closes.length - 1] ?? 0;
         const marketCap = meta.marketCap ?? 0;
 
-        const validCloses = closes.filter((c: number | null) => c !== null && c > 0);
-        const len = validCloses.length;
-
-        const close1dAgo = len >= 2 ? validCloses[len - 2] : price;
-        const close1wAgo = len >= 6 ? validCloses[len - 6] : validCloses[0] ?? price;
-        const close1mAgo = len >= 22 ? validCloses[len - 22] : validCloses[0] ?? price;
-
-        const timestamps: number[] = result.timestamp ?? [];
-        const yearStart = new Date(new Date().getFullYear(), 0, 1).getTime() / 1000;
-        let closeYtdStart = validCloses[0] ?? price;
-        for (let j = 0; j < timestamps.length; j++) {
-          if (timestamps[j] >= yearStart && validCloses[j]) {
-            closeYtdStart = validCloses[j];
-            break;
-          }
-        }
+        const stamps:number[]=result.timestamp ?? [];
+        const series=closes.map((c,i)=>({c,t:stamps[i]})).filter(x=>x.c>0 && Number.isFinite(x.t));
+        const last=series.at(-1);
+        if(!last || price<=0 || Date.now()-1000*last.t>7*86400000) return;
+        const start=Date.UTC(new Date().getUTCFullYear(),0,1)/1000;
+        const closeYtdStart=series.filter(x=>x.t<start).at(-1)?.c;
+        const close1dAgo=series.at(-2)?.c;
+        const close1wAgo=series.filter(x=>x.t<=last.t-7*86400+3600).at(-1)?.c;
+        const close1mAgo=series.filter(x=>x.t<=last.t-30*86400+3600).at(-1)?.c;
+        if(!closeYtdStart || !close1dAgo || !close1wAgo || !close1mAgo) return;
 
         results.set(sym, {
           price,
@@ -176,24 +166,25 @@ export async function GET() {
     const symbols = ASSET_DEFS.map((a) => a.symbol);
     const quotes = await fetchYahooQuotes(symbols);
 
-    const assets: Asset[] = ASSET_DEFS.map((def) => {
+    const assets: Asset[] = ASSET_DEFS.filter(def=>quotes.has(def.symbol)).map((def) => {
       const q = quotes.get(def.symbol);
       const price = q?.price ?? 0;
       const change1d = q?.change1d ?? 0;
       const change1w = q?.change1w ?? 0;
       const change1m = q?.change1m ?? 0;
       const changeYtd = q?.changeYtd ?? 0;
-      const marketCap = formatMarketCap(q?.marketCap, def.id);
-      const flowDirection = change1m > 0 ? "inflow" : change1m < 0 ? "outflow" : "neutral";
+      const marketCap = formatMarketCap(q?.marketCap);
+      const momentumDirection = change1m > 0 ? "inflow" : change1m < 0 ? "outflow" : "neutral";
 
-      return { ...def, price, change1d, change1w, change1m, changeYtd, marketCap, flowDirection };
+      return { ...def, price, change1d, change1w, change1m, changeYtd, marketCap, momentumDirection };
     });
 
+    if (!assets.length) throw Error();
     cache.ts = now;
     cache.data = assets;
     return NextResponse.json(assets);
   } catch {
-    if (cache.data) return NextResponse.json(cache.data);
+
     return NextResponse.json({ error: "Failed to fetch live data" }, { status: 502 });
   }
 }
