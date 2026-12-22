@@ -1,3 +1,4 @@
+import { GRADE_METHOD } from "@/lib/grade-backtest";
 import { buildStockReport } from "@/lib/report-builder";
 import { createServiceClient, isServiceClientConfigured } from "@/lib/supabase/service";
 import { NextResponse, type NextRequest } from "next/server";
@@ -77,7 +78,7 @@ export async function GET(req: NextRequest) {
   const snapshotDate = new Date().toISOString().slice(0, 10);
   const snapshotRows = pairs.flatMap(({ symbol, userId }) => {
     const report = reportBySymbol.get(symbol);
-    if (!report) return [];
+    if (!report || report.lastPrice == null || !Number.isFinite(report.lastPrice) || report.lastPrice <= 0) return [];
     const metrics = Object.fromEntries(
       report.metrics.map((m) => [m.id, { grade: m.grade, score: m.score ?? null }]),
     );
@@ -89,7 +90,7 @@ export async function GET(req: NextRequest) {
         composite_score: report.composite?.score ?? null,
         composite_grade: report.composite?.grade ?? null,
         last_price: report.lastPrice,
-        metrics,
+        metrics: {...metrics, _methodology:GRADE_METHOD},
       },
     ];
   });

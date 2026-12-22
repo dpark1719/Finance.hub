@@ -4,7 +4,7 @@ import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
 import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { netBonus, type CreditCardDto as CreditCard } from "@/lib/card-offers";
+import { netBonus, monthlySpendRequired, type CreditCardDto as CreditCard } from "@/lib/card-offers";
 type BizFilter = "all" | "personal" | "business";
 type RewardFilter = "all" | "travel" | "cashback";
 type SortKey = "net" | "value" | "fee" | "spend";
@@ -97,6 +97,8 @@ export default function CreditCardsPage() {
   );
 
   const [q, setQ] = useState("");
+  const [monthlySpend, setMonthlySpend] = useState("");
+  const budget = monthlySpend.trim() && Number.isFinite(Number(monthlySpend)) && Number(monthlySpend) >= 0 ? Number(monthlySpend) : null;
   const [biz, setBiz] = useState<BizFilter>("all");
   const [reward, setReward] = useState<RewardFilter>("all");
   const [sort, setSort] = useState<SortKey>("net");
@@ -174,6 +176,10 @@ export default function CreditCardsPage() {
         if (c.cashbackOrTravel === "travel") return false;
         if (c.cashbackOrTravel === "unknown") return false;
       }
+      if (!outdated && budget != null) {
+        const needed = monthlySpendRequired(c);
+        if (needed == null || needed > budget) return false;
+      }
       if (!outdated && maxFee !== "any") {
         const limit = Number(maxFee);
         const fee = c.annualFee ?? Infinity;
@@ -206,7 +212,7 @@ export default function CreditCardsPage() {
       );
     });
     return copy;
-  }, [cards, q, biz, reward, sort, maxFee, maxSpend, today, outdated]);
+  }, [cards, q, biz, reward, sort, maxFee, maxSpend, today, outdated, budget]);
 
   return (
     <main className="mx-auto min-w-0 max-w-6xl px-4 py-10 sm:px-6">
@@ -261,6 +267,11 @@ export default function CreditCardsPage() {
       </header>
 
       <section className="mb-8 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/60 p-4">
+        <div className="mb-4 rounded-lg border p-3 dark:border-zinc-700">
+          <label className="block text-sm font-medium" htmlFor="monthly-spend">Normal eligible spending per month ($, optional)</label>
+          <input id="monthly-spend" type="number" min="0" step="1" value={monthlySpend} disabled={outdated} onChange={e=>setMonthlySpend(e.target.value)} placeholder="e.g. 1000" className="mt-1 w-full max-w-xs rounded-lg border bg-transparent p-2 dark:border-zinc-700" />
+          <p className="mt-1 text-xs text-slate-500">Filters to known offers whose minimum spending fits your existing budget over the stated earning window. Unknown or conditional offers are excluded while this filter is active. Do not spend extra or carry a balance for a bonus.</p>
+        </div>
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0 flex-1">
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">

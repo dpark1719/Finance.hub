@@ -1,52 +1,25 @@
 export interface FearGreedSnapshot {
-  score: number | null;
-  label: string | null;
+  score: number;
+  label: string;
   source: string;
-  error?: string;
+  asOf: string;
 }
 
-type AlternativeMeResponse = {
-  data?: Array<{
-    value?: string;
-    value_classification?: string;
-  }>;
-};
+/** Alternative.me publishes a daily crypto sentiment index, not equity sentiment. */
+export function parseFearGreed(raw: unknown, now = Date.now()): FearGreedSnapshot {
+  const entry = (raw as { data?: Array<{ value?: string; value_classification?: string; timestamp?: string }> } | null)?.data?.[0];
+  const score = Number(entry?.value);
+  const time = Number(entry?.timestamp) * 1000;
+  if (!entry?.value?.trim() || !Number.isInteger(score) || score < 0 || score > 100 ||
+      !entry.value_classification?.trim() || !Number.isFinite(time) || time > now || now - time > 48 * 3600000)
+    throw Error("Missing, invalid or stale crypto sentiment");
+  return {score, label: entry.value_classification, source: "Alternative.me", asOf: new Date(time).toISOString()};
+}
 
-/**
- * Alternative.me Fear & Greed Index (crypto-flavoured but widely used as
- * a general market sentiment proxy). Free, no auth, no bot detection.
- * Falls back to CNN if Alternative.me ever stops working.
- */
-export async function fetchCnnFearGreed(): Promise<FearGreedSnapshot> {
-  try {
-    const res = await fetch("https://api.alternative.me/fng/?limit=1", {
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-    });
-    if (!res.ok) {
-      return {
-        score: null,
-        label: null,
-        source: "Fear & Greed Index",
-        error: `HTTP ${res.status}`,
-      };
-    }
-    const raw = (await res.json()) as AlternativeMeResponse;
-    const entry = raw.data?.[0];
-    const score =
-      entry?.value != null ? parseInt(entry.value, 10) : null;
-    const label = entry?.value_classification ?? null;
-    return {
-      score: score != null && Number.isFinite(score) ? score : null,
-      label,
-      source: "Fear & Greed Index (Alternative.me)",
-    };
-  } catch (e) {
-    return {
-      score: null,
-      label: null,
-      source: "Fear & Greed Index",
-      error: e instanceof Error ? e.message : "fetch failed",
-    };
-  }
+export async function fetchCryptoFearGreed(): Promise<FearGreedSnapshot> {
+  const res = await fetch("https://api.alternative.me/fng/?limit=1", {
+    cache: "no-store", headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw Error("Sentiment feed unavailable");
+  return parseFearGreed(await res.json());
 }

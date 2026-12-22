@@ -13,6 +13,8 @@ export type CreditCardDto = {
   annualFee: number | null;
   spendRequirement: string;
   spendTimeframe: string;
+  minimumSpend: number | null;
+  spendDays: number | null;
   isBusinessCard: boolean;
   cashbackOrTravel: "cashback" | "travel" | "mixed" | "unknown";
 };
@@ -181,6 +183,13 @@ export function netBonus(card: CreditCardDto) {
   );
 }
 
+/** Required average spend per 30 days, not a recommendation to spend more. */
+export function monthlySpendRequired(card: Pick<CreditCardDto,"minimumSpend"|"spendDays"|"linkOnly">) {
+  const {minimumSpend, spendDays} = card;
+  if (card.linkOnly || minimumSpend == null || spendDays == null || !Number.isFinite(minimumSpend) || !Number.isFinite(spendDays) || minimumSpend < 0 || spendDays <= 0) return null;
+  return Math.ceil(minimumSpend * 30 / spendDays * 100) / 100;
+}
+
 export function cardOffers(input: unknown, today: string): CreditCardDto[] {
   if (!Array.isArray(input)) return [];
   const cards = new Map<string, CreditCardDto>();
@@ -271,6 +280,8 @@ export function cardOffers(input: unknown, today: string): CreditCardDto[] {
             ? "See offer conditions"
             : formatUsd(spend),
         spendTimeframe: linkOnly ? "" : days + " days",
+        minimumSpend: linkOnly || (spend > 0 && spend < 1) ? null : spend,
+        spendDays: linkOnly ? null : days,
         cashbackOrTravel: inferCashbackOrTravel(code),
       });
       break;

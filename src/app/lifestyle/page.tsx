@@ -4,6 +4,7 @@ import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
 import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { planBudget } from "@/lib/budget-plan";
+import { equivalentSalary } from "@/lib/salary-equivalence";
 import { CITIES, computeBudget, stateCovered, rentSource, type CityData } from "@/lib/lifestyle-data";
 
 /* ── Types ────────────────────────────────────────────────────── */
@@ -583,6 +584,8 @@ export default function LifestylePage() {
     return { ...bRaw, ...planBudget(bRaw, budgetOverrides) };
   }, [bRaw, budgetOverrides]);
 
+  const equivalent = useMemo(() => otherCity && displayB && selectedCity && stateCovered(selectedCity) ? equivalentSalary(otherCity, household, displayB.afterEssentials) : null, [otherCity, displayB, selectedCity, household]);
+
   const details = useMemo(() => {
     if (!displayB || !selectedCity) return null;
     return {
@@ -985,6 +988,12 @@ export default function LifestylePage() {
               <p>After essentials, {otherCity.name} leaves <strong>${fmt(Math.abs(other.afterEssentials-displayB.afterEssentials))} {other.afterEssentials >= displayB.afterEssentials ? "more" : "less"} per month</strong> than your current plan.</p>
               <p>Take-home ${fmt(other.monthlyNet)} · Rent ${fmt(other.rent)} · Other essentials ${fmt(other.totalEssentials-other.rent)} · Balance ${fmt(other.afterEssentials)}</p>
               <p>{rentSource(otherCity)} {otherCity.country !== "US" ? "Assumes 30% tax." : !stateCovered(otherCity) ? "State tax unavailable and excluded." : "Uses estimated taxes."}</p>
+              <div className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-zinc-700">
+                <h4 className="font-semibold">Equivalent annual salary (USD)</h4>
+                {equivalent ? <><p className="mt-1 text-xl font-mono font-semibold">${fmt(equivalent.salary)}</p>
+                  <p>Estimated salary in {otherCity.name} to preserve your current ${fmt(displayB.afterEssentials)}/mo after essentials. At this salary: ${fmt(equivalent.monthlyNet)} take-home, ${fmt(equivalent.essentials)} essentials.</p>
+                  <p className="text-xs text-slate-500 mt-1">Uses the destination’s default modeled expenses; treats the current plan’s overrides as your baseline. {selectedCity?.country !== "US" || otherCity.country !== "US" ? "International tax is a flat 30% assumption, not a local tax calculation. " : ""}Housing, taxes and benefits are estimates; verify before moving.</p></> : <p className="text-xs">Unavailable if the current plan has a deficit or either city’s tax estimate is incomplete.</p>}
+              </div>
             </div>}
           </section>
           {/* City comparisons */}

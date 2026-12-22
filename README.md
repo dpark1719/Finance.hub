@@ -91,3 +91,20 @@ supabase/            Local config and database migrations
 ```
 
 See [`LLM_PROJECT_CONTEXT.md`](LLM_PROJECT_CONTEXT.md) for a compact, AI-friendly product and codebase briefing.
+
+### Local review health checks
+
+`npm run check:preview` verifies the ten main public routes and sample stock, chart,
+FX-independent budget, rates, savings, sentiment, momentum and market-listing APIs.
+Run `npm run check:feeds` alongside it for dated currency/card feed checks; use
+`-- --inventory` only when intending to consume one inventory search. Both restrict
+checks to a loopback preview via `REVIEW_URL`. Authenticated account flows and
+snapshot writes require a separately configured test account/database, not production
+credentials. The grade endpoint excludes older, unversioned grade methods and
+non-overlapping forward price windows are used; this is not a benchmark-adjusted or
+validated prediction model. The car comparison requires three other same-trim,
+similar-year and similar-mileage search matches; not an appraisal. The card budget
+filter uses normal eligible spend over the offer window, not a credit recommendation.
+
+After a Mac restart, run `npm run review:preview` from the review checkout to serve
+the previously built local site on port 34272. Run `npm run build` first after editing.

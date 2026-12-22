@@ -20,7 +20,9 @@
     "generate:savings": "node scripts/generate-savings.mjs",
     "supabase:login": "npx supabase login",
     "supabase:link": "npx supabase link",
-    "supabase:db:push": "npx supabase db push"
+    "supabase:db:push": "npx supabase db push",
+    "check:preview": "node scripts/check-preview.mjs",
+    "review:preview": "next start -H 127.0.0.1 -p 34272"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

@@ -108,7 +108,7 @@ function totalFcf(
 
 function lastPriceMissing(quote: { c?: number } | null): boolean {
   const c = quote?.c;
-  return c == null || !Number.isFinite(Number(c));
+  return c == null || !Number.isFinite(Number(c)) || c <= 0;
 }
 
 // Never start a 500-symbol scan on the interactive report path. The local
@@ -350,7 +350,7 @@ export async function buildStockReport(
   }
 
   const bag = stockMetric?.metric;
-  const lastPriceRaw = quote?.c ?? null;
+  const lastPriceRaw = lastPriceMissing(quote) ? null : quote!.c!;
   let {
     value: fcfNum,
     period: fcfPeriod,

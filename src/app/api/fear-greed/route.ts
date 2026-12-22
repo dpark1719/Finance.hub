@@ -1,18 +1,15 @@
 import { unstable_cache } from "next/cache";
-import { fetchCnnFearGreed } from "@/lib/fear-greed";
+import { fetchCryptoFearGreed } from "@/lib/fear-greed";
 import { NextResponse } from "next/server";
 
-/** Market-wide, not stock-specific — lives on the /stocks dashboard, not per-report
- * (REVIEW.md: identical grade on every ticker adds no discriminating signal there). */
-const getCachedFearGreed = unstable_cache(
-  async () => fetchCnnFearGreed(),
-  ["fear-greed-v1"],
-  { revalidate: 600 },
-);
-
+// Cache successful snapshots only, never a provider outage.
+const getCachedFearGreed = unstable_cache(fetchCryptoFearGreed, ["crypto-fear-greed-v2"], { revalidate: 600 });
 export async function GET() {
-  const data = await getCachedFearGreed();
-  return NextResponse.json(data, {
-    headers: { "Cache-Control": "private, no-store" },
-  });
+  try {
+    const data = await getCachedFearGreed();
+    if (Date.now() - Date.parse(data.asOf) > 48 * 3600000) throw Error("Stale");
+    return NextResponse.json(data, {headers: {"Cache-Control": "private, no-store"}});
+  } catch {
+    return NextResponse.json({score:null, label:null, source:"Alternative.me", error:"Crypto sentiment feed unavailable. Try again."}, {status:503, headers:{"Cache-Control":"no-store"}});
+  }
 }

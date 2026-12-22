@@ -1,12 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
 import { outlook } from "@/lib/fx-outlook";
+import { transferScenario } from "@/lib/fx-transfer";
 
 const format = (x: number) =>
   x.toLocaleString("en-US", { maximumSignificantDigits: 6 });
 
 function Pair({ base, quote }: { base: string; quote: string }) {
   const [stats, setStats] = useState<ReturnType<typeof outlook> | undefined>();
+  const [amount, setAmount] = useState(base === "KRW" ? "1000000" : "1000");
+  const [fee, setFee] = useState("0");
+  const [spread, setSpread] = useState("0.5");
+  const scenario = stats && amount.trim() && fee.trim() && spread.trim()
+    ? transferScenario(Number(amount), Number(fee), Number(spread), stats) : null;
   useEffect(() => {
     const controller = new AbortController();
     const refresh = async () => {
@@ -71,6 +77,21 @@ function Pair({ base, quote }: { base: string; quote: string }) {
             percentage points. Median change {stats.medianError.toFixed(2)} · No
             change {stats.flatError.toFixed(2)}. Based on {stats.n}{" "}
             non-overlapping periods.
+          </details>
+          <details className="rounded-lg border border-slate-200 p-3 dark:border-zinc-700 text-sm" open>
+            <summary className="font-semibold cursor-pointer">What if I transfer now versus later?</summary>
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <label className="text-xs">Amount ({base})<input className="block w-full rounded border bg-transparent p-1" type="number" min="0" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+              <label className="text-xs">Fixed fee ({base})<input className="block w-full rounded border bg-transparent p-1" type="number" min="0" value={fee} onChange={e => setFee(e.target.value)} /></label>
+              <label className="text-xs">Rate haircut (%)<input className="block w-full rounded border bg-transparent p-1" type="number" min="0" max="99" step="0.1" value={spread} onChange={e => setSpread(e.target.value)} /></label>
+            </div>
+            {scenario ? <div className="mt-3 space-y-1 tabular-nums">
+              <p>At reference rate now: <strong>{format(scenario.now)} {quote}</strong></p>
+              <p>Historical scenarios: {format(scenario.low)} – {format(scenario.high)} {quote}</p>
+              <p>Central scenario: {format(scenario.central)} {quote}</p>
+              <p>Difference vs now: {format(scenario.downside)} to {format(scenario.upside)} {quote}</p>
+            </div> : <p className="mt-2">Enter a positive amount, smaller fee and haircut below 100%.</p>}
+            <p className="mt-2 text-xs">Assumes the same fees in each case. ECB reference rates are not executable quotes; no guarantee or recommendation to delay a transfer.</p>
           </details>
         </>
       ) : (

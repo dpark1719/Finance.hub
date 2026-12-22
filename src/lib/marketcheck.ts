@@ -77,7 +77,7 @@ type RawListing = {
   dealer?: { name?: string; city?: string; state?: string };
   vdp_url?: string;
   inventory_type?: string;
-  build?: { year?: number; make?: string; model?: string; fuel_type?: string };
+  build?: { year?: number; make?: string; model?: string; trim?: string; fuel_type?: string };
 };
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 export function qualifyListings(
@@ -141,6 +141,7 @@ export function qualifyListings(
           year,
           make: build.make,
           model: build.model,
+          trim: typeof build.trim === "string" && build.trim.trim() ? build.trim.trim() : null,
           dealer: [dealer?.name, dealer?.city, dealer?.state]
             .filter(Boolean)
             .join(", "),

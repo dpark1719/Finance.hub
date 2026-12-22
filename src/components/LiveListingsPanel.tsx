@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { compareDealerPrice } from "@/lib/car-comparison";
 import type { searchListings } from "@/lib/marketcheck";
 
 type Results = Awaited<ReturnType<typeof searchListings>>;
@@ -154,7 +155,9 @@ export function LiveListingsPanel({ budget }: { budget: number }) {
               </p>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
-              {data.listings.map((x) => (
+              {data.listings.map((x) => {
+                const comparison = compareDealerPrice(x,data.listings);
+                return (
                 <a
                   key={x.id}
                   className="mt-2 rounded-lg border p-3 hover:border-blue-500 dark:border-zinc-700"
@@ -163,17 +166,18 @@ export function LiveListingsPanel({ budget }: { budget: number }) {
                   rel="noopener noreferrer"
                 >
                   <strong>
-                    {x.year} {x.make} {x.model} · ${fmt(x.price)}
+                    {x.year} {x.make} {x.model} {x.trim ?? ""} · ${fmt(x.price)}
                   </strong>
                   <p>
                     {fmt(x.miles)} mi · {Math.round(x.dist)} mi away · Seen{" "}
                     {x.seen.slice(0, 10)}
                   </p>
+                  {comparison ? <p className="mt-1 text-xs">{Math.abs(comparison.relativePct).toFixed(1)}% {comparison.relativePct <= 0 ? "below" : "above"} median asking price (${fmt(comparison.median)}) among {comparison.samples} similar listings in this search. Not a valuation.</p> : <p className="mt-1 text-xs text-slate-500">Insufficient comparable listings for a price comparison.</p>}
                   <p className="text-blue-700 underline dark:text-blue-300">
                     {x.dealer || "Dealer listing"} ↗
                   </p>
                 </a>
-              ))}
+              );})}
             </div>
           </>
         )}

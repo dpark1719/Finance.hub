@@ -7,6 +7,7 @@ type FearGreedSnapshot = {
   label: string | null;
   source: string;
   error?: string;
+  asOf?: string;
 };
 
 /** Market-wide sentiment gauge, relocated here from the per-stock report (REVIEW.md:
@@ -14,6 +15,7 @@ type FearGreedSnapshot = {
 export function FearGreedWidget() {
   const [data, setData] = useState<FearGreedSnapshot | null>(null);
 
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/fear-greed")
@@ -27,7 +29,7 @@ export function FearGreedWidget() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [retry]);
 
   const score = data?.score ?? null;
   const zoneColor =
@@ -53,9 +55,11 @@ export function FearGreedWidget() {
           <span className="text-sm font-medium text-slate-600 dark:text-zinc-400">{data.label}</span>
         )}
       </div>
+      {data?.asOf && <p className="mt-2 text-xs text-slate-500">Updated {data.asOf.slice(0,10)} UTC</p>}
       {data?.error && !data.label && (
-        <p className="mt-2 text-xs text-slate-500 dark:text-zinc-500">Unavailable right now ({data.error}).</p>
+        <div className="mt-2 text-xs text-slate-500 dark:text-zinc-500">{data.error} <button className="underline" onClick={() => {setData(null);setRetry(x=>x+1);}}>Retry</button></div>
       )}
+      {!data && <p className="text-xs text-slate-500">Loading sentiment…</p>}
     </div>
   );
 }
