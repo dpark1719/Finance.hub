@@ -44,10 +44,11 @@ const palette: Record<FeaturedCity["visual"], { panel: string; art: string; bar:
 };
 
 const METRICS = [
-  { key: "rent", label: "Rent", description: "1-bedroom outside city centre", units: "USD / month", suffix: "/ mo", cents: false },
   { key: "monthlyExample", label: "Example month", description: "Illustrative monthly subtotal", units: "USD / month", suffix: "/ mo", cents: false },
-  { key: "groceries", label: "Groceries", description: "Seven-item grocery basket", units: "USD / basket", suffix: "/ basket", cents: true },
+  { key: "rent", label: "Rent", description: "1-bedroom outside city centre", units: "USD / month", suffix: "/ mo", cents: false },
   { key: "meal", label: "Dining", description: "Inexpensive restaurant meal", units: "USD / meal", suffix: "/ meal", cents: true },
+  { key: "groceries", label: "Groceries", description: "Seven-item grocery basket", units: "USD / basket", suffix: "/ basket", cents: true },
+  { key: "beer", label: "Beer", description: "Domestic draft beer at a bar or restaurant (one serving)", units: "USD / beer", suffix: "/ beer", cents: true },
 ] as const;
 type Metric = (typeof METRICS)[number]["key"];
 
@@ -103,7 +104,7 @@ function CityLineArt({ city }: { city: FeaturedCity["visual"] }) {
 }
 
 export default function LifestyleCityIntro({ onCitySelect }: { onCitySelect: (cityId: string) => void }) {
-  const [metric, setMetric] = useState<Metric>("rent");
+  const [metric, setMetric] = useState<Metric>("monthlyExample");
   const { highest, lowest, gap, ratio } = featuredRentComparison();
   const selectedMetric = METRICS.find(m => m.key === metric)!;
   const maxMetric = Math.max(...FEATURED_CITIES.map(city => city[metric]));
@@ -184,6 +185,7 @@ export default function LifestyleCityIntro({ onCitySelect }: { onCitySelect: (ci
       <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
         All amounts are in USD. Grocery basket: {FEATURED_GROCERY_BASKET} (pound-based data converted to metric quantities).
         The example month adds 1BR rent outside the centre, basic utilities for an 85 m² apartment, phone, internet, one monthly public transport pass, {FEATURED_MONTH_ASSUMPTIONS.groceryBaskets} grocery baskets and {FEATURED_MONTH_ASSUMPTIONS.inexpensiveMeals} inexpensive meals.
+        Beer is a separate comparison (Numbeo’s restaurant draft-beer price, approximately one pint) and is not included in the example month.
         It is an illustration for one person, not a complete or typical budget; other food, healthcare, taxes, insurance and discretionary costs are not included.
       </p>
       <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">

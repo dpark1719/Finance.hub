@@ -35,6 +35,10 @@ describe("Lifestyle featured city comparison", () => {
     }
   });
 
+  it("compares the same restaurant draft-beer metric without including it in the monthly subtotal", () => {
+    expect(FEATURED_CITIES.map(city => city.beer)).toEqual([3.71, 7.49, 8]);
+  });
+
   it("has source attribution and explicit snapshot date for the comparable metrics", () => {
     expect(FEATURED_CITY_SOURCES.checked).toBe("Dec 21, 2026");
     expect(FEATURED_CITY_SOURCES.rents).toContain("itemId=27");
