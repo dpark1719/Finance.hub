@@ -2,28 +2,35 @@
 import { useEffect, useRef, useState } from "react";
 import { compareDealerPrice } from "@/lib/car-comparison";
 import type { searchListings } from "@/lib/marketcheck";
+import { parseSearch, type ListingSearchParams } from "@/lib/car-search";
+import { buildExactCarsComSearchLink } from "@/lib/car-marketplace-links";
 
 type Results = Awaited<ReturnType<typeof searchListings>>;
 const style =
   "w-full min-w-0 rounded-lg border border-slate-300 bg-transparent p-2 dark:border-zinc-700";
 const fmt = (value: number) => value.toLocaleString("en-US");
-export function LiveListingsPanel({ budget }: { budget: number }) {
+export function LiveListingsPanel({ budget, initial }: { budget: number; initial?: Partial<ListingSearchParams> }) {
   const [input, setInput] = useState({
-    make: "",
-    model: "",
-    zip: "",
-    yearMin: "2018",
-    yearMax: String(new Date().getFullYear()),
-    priceMin: "1000",
-    priceMax: "",
-    maxMiles: "100000",
-    radiusMiles: "50",
+    make: initial?.make ?? "",
+    model: initial?.model ?? "",
+    zip: initial?.zip ?? "",
+    yearMin: initial?.yearMin?.toString() ?? "2018",
+    yearMax: initial?.yearMax?.toString() ?? String(new Date().getFullYear()),
+    priceMin: initial?.priceMin?.toString() ?? "1000",
+    priceMax: initial?.priceMax?.toString() ?? "",
+    maxMiles: initial?.maxMiles?.toString() ?? "100000",
+    radiusMiles: initial?.radiusMiles?.toString() ?? "50",
+    condition: initial?.condition ?? "used",
+    fuel: initial?.fuel ?? "any",
   });
   const [data, setData] = useState<Results | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const ticket = useRef(0);
   const effectiveMax = input.priceMax || String(budget);
+  const query = new URLSearchParams({...input,priceMax:effectiveMax});
+  const selected = parseSearch(query);
+  const external = selected ? buildExactCarsComSearchLink(selected) : null;
   useEffect(() => {
     ticket.current++;
     setData(null);
@@ -78,8 +85,8 @@ export function LiveListingsPanel({ budget }: { budget: number }) {
     );
   }
   return (
-    <section className="rounded-xl border p-5 dark:border-zinc-800">
-      <h2 className="text-lg font-semibold">Search used dealer inventory</h2>
+    <section id="live-car-search" className="scroll-mt-24 rounded-xl border p-5 dark:border-zinc-800">
+      <h2 className="text-lg font-semibold">Search exact dealer inventory</h2>
       <p className="mt-1 text-sm">
         Search any make and model, independently of our estimate catalog. Only
         priced vehicles seen within 72 hours with a dealer link and recorded
@@ -94,12 +101,7 @@ export function LiveListingsPanel({ budget }: { budget: number }) {
           setError("");
           setData(null);
           try {
-            const query = new URLSearchParams({
-              ...input,
-              priceMax: effectiveMax,
-              condition: "used",
-              fuel: "any",
-            });
+            if(!selected){setError("Check ZIP, make/model, dates, mileage, price and radius.");return;}
             const res = await fetch("/api/car-listings?" + query, {
               cache: "no-store",
             });
@@ -127,6 +129,8 @@ export function LiveListingsPanel({ budget }: { budget: number }) {
         {field("priceMin", "Min price ($)", "1000")}
         {field("priceMax", "Max price ($)", fmt(budget))}
         {field("maxMiles", "Max odometer (mi)", "100000")}
+        <label className="text-xs">Condition<select className={style+" mt-1"} value={input.condition} onChange={e=>{ticket.current++;setData(null);setBusy(false);setError("");setInput({...input,condition:e.target.value as typeof input.condition})}}><option value="used">Used</option><option value="new">New</option></select></label>
+        <label className="text-xs">Fuel<select className={style+" mt-1"} value={input.fuel} onChange={e=>{ticket.current++;setData(null);setBusy(false);setError("");setInput({...input,fuel:e.target.value as typeof input.fuel})}}><option value="any">Any</option><option value="gas">Gas</option><option value="hybrid">Hybrid</option><option value="electric">Electric</option></select></label>
         <button
           disabled={busy}
           className="self-end rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white"
@@ -138,6 +142,7 @@ export function LiveListingsPanel({ budget }: { budget: number }) {
           choices are 25, 50, 100 or 200 miles.
         </p>
       </form>
+      {external && selected && <div className="mt-3 rounded-lg border p-3 text-xs dark:border-zinc-700"><p className="font-medium">Selected search: {selected.yearMin}–{selected.yearMax} {selected.make} {selected.model} · {selected.condition} · ${fmt(selected.priceMin)}–${fmt(selected.priceMax)} · ≤{fmt(selected.maxMiles)} mi · {selected.radiusMiles} mi from {selected.zip}</p><a className="mt-1 inline-block underline text-blue-700 dark:text-blue-300" href={external.href} target="_blank" rel="noreferrer">Open these criteria on Cars.com ↗</a><p className="mt-1 text-slate-500">External sites can reset filters or use different model names; double-check their filters. Our dealer search enforces the selected criteria before showing individual listings.</p></div>}
       <div aria-live="polite" className="mt-3 text-sm">
         {error && <p>{error}</p>}
         {data && (

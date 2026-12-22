@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { LiveListingsPanel } from "@/components/LiveListingsPanel";
+import type { ListingSearchParams } from "@/lib/car-search";
 import {
   CARS,
   CAR_TYPES,
@@ -118,6 +119,8 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
   } = props;
 
   const [locating, setLocating] = useState(false);
+  const [finderModel,setFinderModel]=useState("any");
+  const [liveSelection,setLiveSelection]=useState<{key:number;params:Partial<ListingSearchParams>}>({key:0,params:{}});
   const [locateError, setLocateError] = useState<string | null>(null);
 
   const useMyLocation = useCallback(() => {
@@ -183,6 +186,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
 
     for (const car of CARS) {
       if (finderMake !== "any" && car.make !== finderMake) continue;
+      if (finderModel !== "any" && car.id !== finderModel) continue;
       if (finderType !== "any" && !car.types.includes(finderType)) continue;
       if (finderFuel !== "any" && car.fuel !== finderFuel) continue;
 
@@ -239,7 +243,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
       default: results.sort((a, b) => a.monthlyMin - b.monthlyMin);
     }
     return results.slice(0, 120);
-  }, [carTiers, finderTier, finderMake, finderType, finderCondition, finderFuel, finderSort, finderMinYear, finderMaxYear, carCredit, carDown, carTerm]);
+  }, [carTiers, finderTier, finderMake, finderModel, finderType, finderCondition, finderFuel, finderSort, finderMinYear, finderMaxYear, carCredit, carDown, carTerm]);
 
   const sampleCarForTier = useCallback(
     (tierIdx: number) => {
@@ -383,7 +387,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
         </div>
       </div>
 
-      <LiveListingsPanel budget={carTiers[1].maxCarPrice}/>
+      <LiveListingsPanel key={liveSelection.key} initial={liveSelection.params} budget={carTiers[1].maxCarPrice}/>
       {/* Car Finder */}
       <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-[var(--card)]">
         <button
@@ -426,11 +430,14 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label className="block text-xs font-medium text-slate-500 dark:text-zinc-500">Brand</label>
-                <select className="mt-1 w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-blue-500" value={finderMake} onChange={(e) => setFinderMake(e.target.value)}>
+                <select className="mt-1 w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-blue-500" value={finderMake} onChange={(e) => {setFinderModel("any");setFinderMake(e.target.value)}}>
                   <option value="any">All brands</option>
                   {allMakes.map((m) => <option key={m} value={m}>{m}</option>)}
                 </select>
               </div>
+              <label className="block text-xs font-medium text-slate-500 dark:text-zinc-500">Specific model
+                <select className="mt-1 w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm text-slate-900 dark:text-white" value={finderModel} onChange={e=>setFinderModel(e.target.value)}><option value="any">All models</option>{CARS.filter(c=>finderMake==="any"||c.make===finderMake).map(c=><option key={c.id} value={c.id}>{c.make} {c.model}</option>)}</select>
+              </label>
               <div>
                 <label className="block text-xs font-medium text-slate-500 dark:text-zinc-500">Type</label>
                 <select className="mt-1 w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-blue-500" value={finderType} onChange={(e) => setFinderType(e.target.value as CarType | "any")}>
@@ -581,13 +588,14 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                           <p className="mb-2 text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
                             Search live listings
                           </p>
+                          <a href="#live-car-search" className="mb-2 block rounded-lg border border-blue-400 p-2 text-center text-xs font-semibold text-blue-600 dark:text-blue-300" onClick={()=>setLiveSelection(x=>({key:x.key+1,params:{make:r.car.make,model:r.car.model,zip:finderZipStr,yearMin:r.yearMin,yearMax:r.yearMax,priceMin:0,priceMax:tierMax,condition:r.isUsed?"used":"new",fuel:finderFuel==="any"?"any":finderFuel}}))}>Use model, years &amp; budget in exact inventory search</a>
                           {/^\d{5}$/.test(finderZipStr) ? <a
                             href={dealerLink.href}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="flex w-full flex-col items-center justify-center rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950/60 px-3 py-3 text-center text-xs font-semibold leading-snug text-blue-400 transition hover:border-slate-300 dark:border-zinc-500 hover:bg-slate-200 dark:bg-zinc-800 hover:text-blue-300"
                           >
-                            <span>Search {dealerLink.label} for this range</span>
+                            <span>Open {dealerLink.label} · estimated price range</span>
                             <span className="mt-1 text-[10px] font-normal text-slate-500 dark:text-zinc-500">
                               ~${formatMoney(priceBand.min)}–${formatMoney(priceBand.max)}
                               {" · "}
@@ -721,8 +729,7 @@ export function CarAffordabilityCalculator(props: CarAffordabilityState) {
                           >
                             <span>Open on {peerLink.label}</span>
                             <span className="mt-1 text-[10px] font-normal text-slate-500 dark:text-zinc-500">
-                              One peer site per vehicle (Craigslist or Facebook) with price + keyword filters where
-                              supported.
+                              {peerLink.id==="craigslist"?"Model, year and price passed to Craigslist.":"Model/year keyword only; set price and location manually on Facebook."}
                             </span>
                           </a>
                         </div>

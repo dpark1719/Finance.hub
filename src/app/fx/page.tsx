@@ -1,5 +1,6 @@
 "use client";
 
+import { FxMethods } from "@/components/FxMethods";
 import { FxOutlook } from "@/components/FxOutlook";
 import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
 import { debounce } from "@/lib/debounce";
@@ -651,6 +652,8 @@ export default function FxPage() {
           </div>
         )}
       </section>
+
+      <FxMethods key={`${from}:${to}:${amountStr}`} from={from} to={to} amount={amount} reference={result?.base === from && result.rates[to] ? {rate:result.rates[to],date:result.date} : null} />
 
       <section className="mt-10">
         <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Popular pairs</h2>

@@ -4,6 +4,8 @@ import { useSupabaseUser } from "@/lib/hooks/useSupabaseUser";
 import { debounce } from "@/lib/debounce";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { CardNews } from "@/components/CardNews";
+import { RewardsGuide } from "@/components/RewardsGuide";
 import { netBonus, monthlySpendRequired, type CreditCardDto as CreditCard } from "@/lib/card-offers";
 type BizFilter = "all" | "personal" | "business";
 type RewardFilter = "all" | "travel" | "cashback";
@@ -247,7 +249,7 @@ export default function CreditCardsPage() {
           </button>
         </div>
         <p className="mt-2 text-xs">
-          Community estimates can differ from issuer offers. The default sort
+          Community estimates can differ from issuer offers. {cards.length > 0 && <span>{cards.filter(c => !c.expires).length} of {cards.length} offers have no published expiration in this feed. </span>}The default sort
           deducts the first-year fee and excludes extra credits. Point values
           depend on redemption. For Chase, Amex and programs without a specific
           assumption we use 1¢ each.
@@ -265,6 +267,8 @@ export default function CreditCardsPage() {
           </p>
         )}
       </header>
+      <CardNews />
+      <RewardsGuide />
 
       <section className="mb-8 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/60 p-4">
         <div className="mb-4 rounded-lg border p-3 dark:border-zinc-700">

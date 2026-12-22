@@ -93,3 +93,67 @@ describe("Grade backtest methodology",()=>{
     expect(gradeBacktest([row(0,100),row(40,120)],30).totalSamples).toBe(0);
   });
 });
+
+import { expenditureBenchmark, getCategoryDetail } from './lifestyle-details';
+import { evaluateFxQuote } from './fx-quotes';
+describe('Lifestyle provenance',()=>{
+ it('resolves actual HUD rent and utilities for Madison and verified grocery reference',()=>{
+  const mad=city('madison-wi'), b=computeBudget(mad,100000,1), plan={...b,grossIncome:100000};
+  const rent=getCategoryDetail('rent',mad,plan,1);expect(rent.items[0]).toMatchObject({price:'$1,482/mo'});expect(rent.items[1].price).toBe('$1,364/mo');
+  expect(getCategoryDetail('food',mad,plan,1).items.some(x=>x.note?.includes('Pick ’n Save'))).toBe(true);
+  expect(expenditureBenchmark(mad)).toMatchObject({area:'Midwest region',period:'2025',health:6917});
+ });
+ it('uses metro household observations when available, not fabricated international values',()=>{
+  expect(expenditureBenchmark(city('chicago'))).toMatchObject({area:'Chicago metro',period:'2023–24',food:7148,health:7114});
+  expect(expenditureBenchmark(city('tokyo'))).toBeNull();
+ });
+});
+describe('All-in currency quotes',()=>{
+ it('computes effective exchange rate and reference difference',()=>{
+  const v=evaluateFxQuote(1000,148500,150)!;expect(v.effectiveRate).toBe(148.5);expect(v.difference).toBe(1500);expect(v.costPct).toBeCloseTo(1);
+ });
+ it('does not rank invalid offers or fake a benchmark',()=>{
+  expect(evaluateFxQuote(0,150000,150)).toBeNull();expect(evaluateFxQuote(1000,0,150)).toBeNull();expect(evaluateFxQuote(1000,150000,null)).toMatchObject({effectiveRate:150,difference:null,costPct:null});
+ });
+});
+
+import {buildExactCarsComSearchLink, buildPeerMarketplaceSingleLink, defaultCraigslistSubdomainFromZip} from "./car-marketplace-links";
+import {parseSearch} from "./car-search";
+import {cardOffers} from "./card-offers";
+describe("Specific inventory searches",()=>{
+  it("preserves all exact numeric criteria instead of reverting to defaults",()=>{
+    const q=parseSearch(new URLSearchParams({make:"Honda",model:"Civic",zip:"53703",yearMin:"2020",yearMax:"2021",priceMin:"10000",priceMax:"20000",maxMiles:"75000",radiusMiles:"25",condition:"used",fuel:"any"}))!;
+    expect(q).toBeTruthy();
+    const p=new URL(buildExactCarsComSearchLink(q).href).searchParams;
+    expect(Object.fromEntries(p)).toMatchObject({"makes[]":"honda","models[]":"honda-civic",year_min:"2020",year_max:"2021",price_min:"10000",price_max:"20000",mileage_max:"75000",maximum_distance:"25",zip:"53703",stock_type:"used"});
+  });
+  it("uses Madison instead of LA and structured Craigslist year fields",()=>{
+    expect(defaultCraigslistSubdomainFromZip("53703")).toBe("madison");
+    const u=new URL(buildPeerMarketplaceSingleLink("craigslist",{make:"Honda",model:"Civic",yearMin:2020,yearMax:2021,maxPrice:20000,estimatedPriceMin:17000,estimatedPriceMax:21000,craigslistSubdomain:"madison",rowIsUsed:true,fuel:"gas",primaryBodyType:"sedan"}).href);
+    expect(u.hostname).toBe("madison.craigslist.org");
+    expect(u.searchParams.get("query")).toBe("Honda Civic");
+    expect(u.searchParams.get("min_auto_year")).toBe("2020");
+    expect(u.searchParams.get("max_auto_year")).toBe("2021");
+    expect(u.searchParams.get("max_price")).toBe("20000");
+  });
+});
+it("quarantines dated conflicting Savor and personalized Amex bonuses",()=>{
+  const card={cardId:"a",name:"Savor",issuer:"CAPITAL_ONE",url:"https://example.com/card",annualFee:0,currency:"USD",offers:[{spend:500,days:90,amount:[{amount:250}]}]};
+  expect(cardOffers([card],"2026-12-21")[0].linkOnly).toBeTruthy();
+  expect(cardOffers([{...card,name:"Gold",issuer:"AMERICAN_EXPRESS"}],"2026-12-21")[0].linkOnly).toBeTruthy();
+});
+
+import {rankDailyMovers,assessCatalyst} from "./mover-news";
+describe("Daily market catalysts",()=>{
+ it("excludes stale and missing quotes, ranks by regular-session return",()=>{
+   const t=Date.parse("2026-12-21T21:00:00Z")/1000, leaf=(searchSymbol:string,changePct:number,marketTime=t)=>({searchSymbol,changePct,marketTime});
+   const r=rankDailyMovers([{children:[leaf("A",3),leaf("B",5),leaf("C",-4),leaf("D",-8),leaf("STALE",50,t-86400)]}],t*1000+3600);
+   expect(r.gainers.map(x=>x.searchSymbol)).toEqual(["B","A"]); expect(r.losers.map(x=>x.searchSymbol)).toEqual(["D","C"]);expect(r.coverage).toBe(4);
+ });
+ it("requires matching direction and timing and counts separate headlines",()=>{
+   const t=Date.parse("2026-12-21T21:00:00Z")/1000,n=(headline:string,source:string,datetime=t)=>({headline,source,datetime,url:"https://example.com/news/"+source});
+   const r=assessCatalyst([n("Shares jump after earnings beat","A"),n("Stock gains following earnings results","B"),n("Shares plunge after guidance cut","C"),n("Stock surges after earnings release","D",t+7200)],t,"up");
+   expect(r).toMatchObject({theme:"Earnings or financial results",sourceCount:2});
+   expect(assessCatalyst([n("Earnings announcement is next week","A")],t,"up").theme).toBeNull();
+ });
+});

@@ -155,10 +155,10 @@ function expiration(value: unknown) {
 
 // Public terms checked 2026-12-18. Quarantine conflicting source values
 // until the feed changes. A personalized maximum cannot be ranked as assured.
-function holdReason(issuer: string, name: string, amount: number) {
+function holdReason(issuer: string, name: string, amount: number, code: string) {
   if (
     issuer === "American Express" &&
-    ["Business Gold", "Business Platinum"].includes(name)
+    ["Gold", "Platinum", "Business Gold", "Business Platinum"].includes(name)
   )
     return "Personalized offer. Check your bonus and fee directly with Amex.";
   if (
@@ -167,6 +167,8 @@ function holdReason(issuer: string, name: string, amount: number) {
     amount === 25000
   )
     return "Feed disagreed with the public Chase offer on Dec 18, 2026. See issuer for terms.";
+  if (issuer === "Capital One" && name === "Savor" && estimatedBonusUsd(amount, code) !== 200)
+    return "Feed disagreed with the public Capital One offer on Dec 21, 2026. Check current issuer terms.";
   return null;
 }
 export function netBonus(card: CreditCardDto) {
@@ -256,7 +258,7 @@ export function cardOffers(input: unknown, today: string): CreditCardDto[] {
         points < 1000 &&
         /statement credit/i.test(conditions)
           ? "The feed mixes points and statement credits. Check the issuer for terms."
-          : holdReason(issuer, raw.name, points);
+          : holdReason(issuer, raw.name, points, code);
       cards.set(raw.cardId, {
         id: raw.cardId,
         url: url.href,

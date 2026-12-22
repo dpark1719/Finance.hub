@@ -4,6 +4,7 @@
  */
 
 import type { CarType, FuelType } from "./car-data";
+import type { ListingSearchParams } from "./car-search";
 
 export type MarketplaceId = "autotrader" | "carscom" | "cargurus";
 
@@ -42,8 +43,9 @@ function hashToUint(s: string): number {
 
 /** Stable per vehicle+year-band: which dealer site gets the deep link for this row. */
 export function pickMarketplaceForListing(carId: string, yearMin: number): MarketplaceId {
-  const order: MarketplaceId[] = ["autotrader", "carscom", "cargurus"];
-  return order[hashToUint(`${carId}:${yearMin}`) % 3];
+  // Prefer the structured model search rather than routing to sites whose names and IDs may not match.
+  void carId; void yearMin;
+  return "carscom";
 }
 
 /** Stable per vehicle+year-band: one peer marketplace link per row. */
@@ -65,19 +67,20 @@ function carsComModelParam(make: string, model: string): string {
   return `${slugPart(make)}-${slugPart(model)}`;
 }
 
-/** Cars.com body_style_slugs[] value */
-function carsComBodySlug(t: CarType): string {
-  const m: Record<CarType, string> = {
-    sedan: "sedan",
-    suv: "suv",
-    truck: "truck",
-    hatchback: "hatchback",
-    luxury: "sedan",
-    sports: "coupe",
-    minivan: "minivan",
-    ev: "suv",
-  };
-  return m[t] ?? "sedan";
+
+// Cars.com search parameters: preserve the actual user-selected bounds, not a
+// widened price estimate. Site-side support and canonical model slugs may vary.
+export function buildExactCarsComSearchLink(q: ListingSearchParams): MarketplaceLink {
+  const p = new URLSearchParams({
+    stock_type: q.condition, zip: q.zip, maximum_distance: String(q.radiusMiles),
+    year_min: String(q.yearMin), year_max: String(q.yearMax),
+    price_min: String(q.priceMin), price_max: String(q.priceMax),
+    mileage_max: String(q.maxMiles),
+  });
+  p.append("makes[]", slugPart(q.make));
+  p.append("models[]", carsComModelParam(q.make,q.model));
+  if(q.fuel==="hybrid" || q.fuel==="electric") p.append("fuel_slugs[]", q.fuel);
+  return {id:"carscom",label:"Cars.com",href:"https://www.cars.com/shopping/results/?"+p.toString()};
 }
 
 /** Cars.com fuel_type[] style slug (best-effort). */
@@ -179,7 +182,7 @@ export function buildSingleMarketplaceSearchLink(
     cc.set("stock_type", used ? "used" : "new");
     cc.append("makes[]", makeS);
     cc.append("models[]", carsModel);
-    cc.append("body_style_slugs[]", carsComBodySlug(opts.primaryBodyType));
+    // The exact model is the key; do not guess a body style from a catalog category.
     const fs = carsComFuelSlug(opts.fuel);
     if (fs) cc.append("fuel_slugs[]", fs);
     cc.set("year_min", String(yearMin));
@@ -289,6 +292,11 @@ export function defaultCraigslistSubdomainFromZip(zip: string): string {
     "112": "newyork",
     "113": "newyork",
     "114": "newyork",
+    "537": "madison",
+    "535": "madison",
+    "536": "madison",
+    "532": "milwaukee",
+    "531": "milwaukee",
     "606": "chicago",
     "607": "chicago",
     "608": "chicago",
@@ -320,6 +328,8 @@ export const CRAIGSLIST_SITE_OPTIONS: { value: string; label: string }[] = [
   { value: "sandiego", label: "San Diego" },
   { value: "sfbay", label: "SF Bay Area" },
   { value: "newyork", label: "New York" },
+  { value: "madison", label: "Madison" },
+  { value: "milwaukee", label: "Milwaukee" },
   { value: "chicago", label: "Chicago" },
   { value: "dallas", label: "Dallas" },
   { value: "miami", label: "Miami" },
@@ -388,8 +398,10 @@ export function buildPeerMarketplaceSingleLink(
 
   if (which === "craigslist") {
     const clParams = new URLSearchParams();
-    clParams.set("query", q);
-    clParams.set("min_price", String(Math.min(minPrice, maxP - 500)));
+    clParams.set("query", [opts.make,opts.model].join(" "));
+    clParams.set("min_auto_year", String(opts.yearMin));
+    clParams.set("max_auto_year", String(opts.yearMax));
+    clParams.set("min_price", String(Math.max(0, Math.min(minPrice, maxP))));
     clParams.set("max_price", String(maxP));
     return {
       id: "craigslist",

@@ -248,6 +248,7 @@ export interface YahooV7QuoteRow {
   targetMean: number | null;
   marketCap: number | null;
   changePct: number | null;
+  marketTime?: number | null;
   o: number | null;
   h: number | null;
   l: number | null;
@@ -290,6 +291,7 @@ function mapYahooV7Row(r: Record<string, unknown>): YahooV7QuoteRow {
     targetMean: parseYahooV7TargetMean(r),
     marketCap: parseYahooV7Num(r.marketCap),
     changePct: parseYahooV7Num(r.regularMarketChangePercent),
+    marketTime: parseYahooV7Num(r.regularMarketTime),
     o: parseYahooV7Num(r.regularMarketOpen),
     h: parseYahooV7Num(r.regularMarketDayHigh),
     l: parseYahooV7Num(r.regularMarketDayLow),
@@ -1082,4 +1084,14 @@ export function yahooTickerToFinnhub(yahooSym: string): string {
   const m = /^([A-Z0-9]+)\-([A-Z]{1,3})$/.exec(u);
   if (m) return `${m[1]}.${m[2]}`;
   return u;
+}
+
+
+// Yahoo Finance search news; only retain items whose related symbol matches.
+export async function fetchYahooTickerNews(symbol: string) {
+  const y=toYahooSymbol(symbol);
+  type NewsResponse={news?:{title?:string;publisher?:string;link?:string;providerPublishTime?:number;relatedTickers?:string[]}[]};
+  const {status,data}=await yahooCurlJson<NewsResponse>("https://query2.finance.yahoo.com/v1/finance/search?"+new URLSearchParams({q:y,quotesCount:"0",newsCount:"15"}));
+  if(status!==200||!Array.isArray(data?.news)) throw Error("News unavailable");
+  return data.news.filter(n=>n.relatedTickers?.some(t=>t.toUpperCase()===y)).map(n=>({headline:n.title,source:n.publisher,url:n.link,datetime:n.providerPublishTime}));
 }
