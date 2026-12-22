@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
 import {rankDailyMovers,type CatalystNews,type EvidenceLevel,type MarketMover} from "@/lib/mover-news";
-type News={theme:string|null;sourceCount:number;evidenceLevel:EvidenceLevel;explanation:string;stories:CatalystNews[];available:boolean};
+type News={theme:string|null;sourceCount:number;evidenceLevel:EvidenceLevel;explanation:string;stories:CatalystNews[];available:boolean;primaryCheckedAt?:string|null;primarySourceStatus?:{sec:string;issuer:string}};
 const evidenceLabels:Record<EvidenceLevel,string>={
  "confirmed-event":"Confirmed event",
  "corroborated-reporting":"Corroborated reporting",
@@ -24,7 +24,7 @@ function MoverRow({m,onSelect}:{m:MarketMover;onSelect:(s:string)=>void}){
   {failed||news?.available===false?<p className="mt-2 text-xs text-slate-500">News feed unavailable; no verified explanation.</p>:!news?<p className="mt-2 text-xs text-slate-500">Checking reported catalysts…</p>:<>
   <p className="mt-2 text-xs font-semibold text-slate-600 dark:text-zinc-300">{evidenceLabels[news.evidenceLevel]}{news.sourceCount>=2&&<span className="font-normal text-slate-500"> · {news.sourceCount} distinct editorial sources</span>}</p>
   <p className="mt-1 text-sm">{news.explanation}</p>
-  {news.stories.length>0&&<details className="mt-2 text-xs"><summary className="cursor-pointer font-medium text-blue-700 dark:text-blue-300">Sources ({news.stories.length})</summary>{news.evidenceLevel==="confirmed-event"&&<p className="my-1 text-slate-500">Primary disclosure supports the event, not the reason investors traded.</p>}<ul className="mt-2 space-y-1">{news.stories.map(s=><li key={s.url+s.headline}><a className="underline text-blue-700 dark:text-blue-300" href={s.url} target="_blank" rel="noreferrer">{s.headline}</a> <span className="text-slate-500">({s.source} · {new Date(s.datetime*1000).toLocaleDateString()}{s.evidenceType!=="report"&&s.evidenceType?" · primary":""})</span></li>)}</ul></details>}
+  {news.stories.length>0&&<details className="mt-2 text-xs"><summary className="cursor-pointer font-medium text-blue-700 dark:text-blue-300">Sources ({news.stories.length})</summary>{news.evidenceLevel==="confirmed-event"&&<p className="my-1 text-slate-500">Primary disclosure supports the event, not the reason investors traded.</p>}{news.primaryCheckedAt&&<p className="my-1 text-slate-500">Primary sources checked {new Date(news.primaryCheckedAt).toLocaleString()}.</p>}<ul className="mt-2 space-y-1">{news.stories.map(s=><li key={s.url+s.headline}><a className="underline text-blue-700 dark:text-blue-300" href={s.url} target="_blank" rel="noreferrer">{s.headline}</a> <span className="text-slate-500">({s.source} · {new Date(s.datetime*1000).toLocaleDateString()}{s.evidenceType!=="report"&&s.evidenceType?" · primary":""})</span></li>)}</ul></details>}
   </>}
  </article>;
 }
@@ -33,7 +33,7 @@ export function DailyMovers({tree,onSelect}:{tree:unknown[];onSelect:(s:string)=
  return <section className="mt-5 rounded-xl border border-slate-200 bg-[var(--card)] p-3 dark:border-zinc-800 sm:p-4">
   <h3 className="text-lg font-semibold">Daily leaders &amp; laggards · reported catalysts</h3>
   <p className="mt-1 text-xs text-slate-500">Latest regular session · {ranked.coverage} dated quotes{ranked.latest?" · "+new Date(ranked.latest*1000).toLocaleString():""}</p>
-  <details className="mt-1 text-xs text-slate-500"><summary className="cursor-pointer font-medium">How catalysts are checked</summary><div className="mt-1 space-y-1 leading-relaxed"><p>Finnhub and Yahoo coverage is matched to specific events; company releases and SEC disclosures are checked when relevant and available.</p><p>Syndicated coverage is not independent evidence. A confirmed event verifies the event, not the market&apos;s cause. Unclear reporting stays unverified.</p></div></details>
+  <details className="mt-1 text-xs text-slate-500"><summary className="cursor-pointer font-medium">How catalysts are checked</summary><div className="mt-1 space-y-1 leading-relaxed"><p>Finnhub and Yahoo coverage is matched to specific events. A scheduled worker checks SEC and issuer disclosures, then caches primary evidence.</p><p>Syndicated coverage is not independent evidence. A confirmed event verifies the event, not the market&apos;s cause. Unclear reporting stays unverified.</p></div></details>
   {!ranked.coverage?<p className="mt-3 text-sm text-slate-500">Waiting for dated daily quotes.</p>:<div className="mt-3 grid gap-4 md:grid-cols-2">
    {([{label:"Top 5 gainers",list:ranked.gainers},{label:"Top 5 decliners",list:ranked.losers}]).map(g=><div key={g.label} className="min-w-0 space-y-2"><h4 className="font-semibold">{g.label}</h4>{!g.list.length?<p className="text-xs">No matching moves in this snapshot.</p>:g.list.map(m=><MoverRow key={m.searchSymbol+":"+m.marketTime+":"+m.changePct} m={m} onSelect={onSelect}/>)}</div>)}
   </div>}
