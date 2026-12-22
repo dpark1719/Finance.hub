@@ -29,5 +29,7 @@ export function kbbResearchLink(make:string,model:string,year:number){
   const m=slugPart(make),raw=slugPart(model);
   const v=raw.startsWith(m+"-")?raw.slice(m.length+1):raw;
   if(!m||!v||!Number.isSafeInteger(year)||year<1990)return "https://www.kbb.com/car-values/";
+  // KBB files ES 300h and ES 350 under the ES family page.
+  if(m==="lexus" && /^es-?(300h|350)$/.test(v))return `https://www.kbb.com/lexus/es/${year}/`;
   return `https://www.kbb.com/${m}/${v}/${year}/`;
 }

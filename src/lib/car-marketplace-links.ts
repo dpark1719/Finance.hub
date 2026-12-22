@@ -4,7 +4,7 @@
  */
 
 import type { CarType, FuelType } from "./car-data";
-import type { ListingSearchParams } from "./car-search";
+import { canonicalVehicle, type ListingSearchParams } from "./car-search";
 
 export type MarketplaceId = "autotrader" | "carscom" | "cargurus";
 
@@ -150,14 +150,16 @@ export function buildExactAutotraderLink(q:ListingSearchParams):MarketplaceLink{
 export function buildExactCarGurusLink(q:ListingSearchParams):MarketplaceLink{
   const p=new URLSearchParams({srpVariation:"DEFAULT_SEARCH",zip:q.zip,sortType:"BEST_MATCH",sortDirection:"ASC",distance:String(q.radiusMiles),startYear:String(q.yearMin),endYear:String(q.yearMax),minPrice:String(q.priceMin),maxPrice:String(q.priceMax),isDeliveryEnabled:"false"});
   if(q.maxMiles<500000)p.set("maxMileage",String(q.maxMiles));
-  const ids=CG_MODELS[compact(q.make)+"-"+compact(externalModelName(q.make,q.model))];
+  const variant=compact(q.make)==="lexus" && /^(es300h|es350)$/.test(compact(externalModelName(q.make,q.model)));
+  const ids=CG_MODELS[variant?"lexus-es":compact(q.make)+"-"+compact(externalModelName(q.make,q.model))];
   if(q.condition==="new")return {id:"cargurus",label:"CarGurus",href:"https://www.cargurus.com/",note:"Choose New and enter your criteria manually."};
   if(ids)p.set("makeModelTrimPaths",ids[0]+","+ids[0]+"/"+ids[1]);
-  const note=[!ids?"Select make and model manually (ID not verified).":"",q.fuel!=="any"?"Verify fuel type manually.":""].filter(Boolean).join(" ");
+  const note=[!ids?"Select make and model manually (ID not verified).":"",variant?`Select ${q.model} trim in Lexus ES results.`:"",q.fuel!=="any"?"Verify fuel type manually.":""].filter(Boolean).join(" ");
   return {id:"cargurus",label:"CarGurus",href:"https://www.cargurus.com/search?"+p.toString(),note:note||undefined};
 }
 export function buildExactMarketplaceLinks(q:ListingSearchParams): MarketplaceLink[]{
-  return [buildExactCarsComSearchLink(q),buildExactAutotraderLink(q),buildExactCarGurusLink(q)];
+  const normalized={...q,...canonicalVehicle(q.make,q.model)};
+  return [buildExactCarsComSearchLink(normalized),buildExactAutotraderLink(normalized),buildExactCarGurusLink(normalized)];
 }
 /** Cars.com fuel_type[] style slug (best-effort). */
 function carsComFuelSlug(f: FuelType): string | undefined {

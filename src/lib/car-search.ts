@@ -1,3 +1,5 @@
+import { CARS } from "./car-data";
+
 export type ListingSearchParams = {
   make: string;
   model: string;
@@ -11,6 +13,18 @@ export type ListingSearchParams = {
   condition: "used" | "new";
   fuel: "any" | "gas" | "hybrid" | "electric";
 };
+
+const compact = (s: string) => s.toLowerCase().replace(/[^a-z0-9+]/g, "");
+export function canonicalVehicle(make: string, model: string) {
+  const mk=compact(make), md=compact(model);
+  const catalog=CARS.find(c=>compact(c.make)===mk && (compact(c.model)===md || mk+compact(c.model)===md));
+  if(catalog)return {make:catalog.make, model:catalog.model};
+  // Verified Lexus ES provider trim variants (the model family is ES).
+  if(mk==="lexus" && /^(?:lexus)?es(?:300h|350)$/.test(md)){
+    return {make:"Lexus",model:md.endsWith("300h")?"ES 300h":"ES 350"};
+  }
+  return {make:CARS.find(c=>compact(c.make)===mk)?.make??make,model};
+}
 
 export function parseSearch(sp: URLSearchParams): ListingSearchParams | null {
   const make = sp.get("make")?.trim(),
@@ -51,8 +65,7 @@ export function parseSearch(sp: URLSearchParams): ListingSearchParams | null {
   )
     return null;
   return {
-    make,
-    model,
+    ...canonicalVehicle(make,model),
     zip,
     yearMin,
     yearMax,
